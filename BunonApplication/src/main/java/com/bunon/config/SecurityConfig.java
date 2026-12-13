@@ -29,14 +29,14 @@ public class SecurityConfig {
                         // 1. Anyone, even without logging in: shop, passports (customers scan QR codes), login, signup
                         .requestMatchers("/", "/shop", "/health", "/error", "/css/**", "/uploads/**", "/login", "/signup").permitAll()
                         .requestMatchers("/passport", "/passport/*", "/passport/*/qr.png").permitAll()
-                        // 2. Weaver tools: only weavers and cooperative members
+                        // 2. Weaver tools: only weavers and cooperative members (includes F15 yield estimator)
                         .requestMatchers("/passport/*/entries", "/looms/**", "/jobs/**", "/designs/**",
                                 "/price/**", "/availability/**", "/verification/**",
-                                "/quote-requests/**", "/weaver-orders/**").hasAnyRole("WEAVER", "COOPERATIVE_MEMBER")
+                                "/quote-requests/**", "/weaver-orders/**", "/weaver/orders/**", "/yield/**").hasAnyRole("WEAVER", "COOPERATIVE_MEMBER")
                         // Cooperative tools: only cooperative members (group buying, price tracker and revenue ledger)
                         .requestMatchers("/group-buys/**", "/price-tracker/**", "/ledger/**").hasRole("COOPERATIVE_MEMBER")
-                        // 3. Customer tools: only customers
-                        .requestMatchers("/disputes/**", "/cart/**", "/checkout/**", "/orders/**", "/custom-requests/**").hasRole("CUSTOMER")
+                        // 3. Customer tools: only customers (includes F9 staged payments)
+                        .requestMatchers("/disputes/**", "/cart/**", "/checkout/**", "/orders/**", "/payments/**", "/custom-requests/**").hasRole("CUSTOMER")
                         // 4. Administrator pages (verification queue, seals, disputes, users)
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // 5. Everything else (like /dashboard): any logged-in user

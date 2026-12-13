@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Staged Payment Plan')}"></head>
+<body>
+<div th:replace="~{fragments :: header}"></div>
+
+<main class="container">
+  <p><a class="link-strong" th:href="@{/orders/{id}(id=${order.id})}">← Back to order #<span th:text="${order.id}">1</span></a></p>
+  <h1 class="page-title" th:text="'Staged Payment Plan · Order #' + ${order.id}">Staged Payment Plan</h1>
+  <p class="lead">Pay in 4 production stages. Funds are held safely in escrow and released to the weaver only after each stage is completed.</p>
+  <div th:replace="~{fragments :: flash}"></div>
+
+  <section class="panel" th:each="so : ${order.subOrders}"
+           th:with="plan=${@paymentService.getInstallmentsForSubOrder(so)}">
+    <div class="request-head">
+      <b th:text="'Order #' + ${so.id} + ' · ' + ${so.title}">Order</b>
+      <span class="muted small" th:text="'Weaver: ' + ${so.weaver.name}">Weaver</span>
+    </div>
+
+    <table class="kv">
+      <tr>
+        <th>Held in escrow</th>
+        <td th:text="'৳ ' + ${#numbers.formatDecimal(@paymentService.sumByStatus(plan, 'HELD'), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
+      </tr>
+      <tr>
+        <th>Released to weaver</th>
+        <td><b th:text="'৳ ' + ${#numbers.formatDecimal(@paymentService.sumByStatus(plan, 'RELEASED'), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td>
+      </tr>
+      <tr>
+        <th>Remaining to pay</th>
+        <td th:text="'৳ ' + ${#numbers.formatDecimal(@paymentService.sumByStatus(plan, 'DUE') + @paymentService.sumByStatus(plan, 'UPCOMING'), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
+      </tr>
+    </table>
+
+    <table class="list">
+      <tr>
+        <th>Stage</th>
+        <th>Production status</th>
+        <th>Installment</th>
+        <th>Payment status</th>
+        <th>Released on</th>
+        <th>Action</th>
+      </tr>
+      <tr th:each="inst : ${plan}">
+        <td><b th:text="${inst.milestone.stepNo} + '. ' + ${inst.milestone.stageLabel}">1. Yarn Dyeing</b></td>
+        <td>
+          <span class="badge" th:text="${inst.milestone.statusLabel}"
+                th:classappend="${inst.milestone.status == 'COMPLETED'} ? 'b-stock' : (${inst.milestone.status == 'IN_PROGRESS'} ? 'b-pre' : 'b-out')">Not started</span>
+        </td>
+        <td><b th:text="'৳ ' + ${#numbers.formatDecimal(inst.amount, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td>
+        <td>
+          <span class="badge" th:text="${inst.statusLabel}"
+                th:classappend="${inst.status == 'RELEASED'} ? 'b-stock' : (${inst.status == 'HELD'} ? 'b-pre' : 'b-out')">Payment due</span>
+        </td>
+        <td class="muted small"
+            th:text="${inst.releasedOn != null} ? ${#temporals.format(inst.releasedOn, 'dd MMM yyyy')} : '—'">—</td>
+        <td>
+          <form th:if="${inst.status == 'DUE'}" method="post" th:action="@{/payments/{id}/pay(id=${inst.id})}">
+            <input type="hidden" name="redirectTo" value="plan">
+            <button class="btn btn-small">Pay stage</button>
+          </form>
+          <span class="muted small" th:if="${inst.status == 'HELD'}">Waiting for weaver to finish stage</span>
+          <span class="muted small" th:if="${inst.status == 'RELEASED'}">Paid out</span>
+          <span class="muted small" th:if="${inst.status == 'UPCOMING'}">Unlocks after previous stage</span>
+        </td>
+      </tr>
+    </table>
+  </section>
+</main>
+
+<div th:replace="~{fragments :: footer}"></div>
+</body>
+</html>

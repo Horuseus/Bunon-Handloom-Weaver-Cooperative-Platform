@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Production Yield Estimator')}"></head>
+<body>
+<div th:replace="~{fragments :: header}"></div>
+
+<main class="container">
+    <h1 class="page-title">Production Yield Estimator</h1>
+    <p class="lead">Estimate usable yarn, expected woven output, and wastage for each of your looms before starting production.</p>
+    <div th:replace="~{fragments :: flash}"></div>
+
+    <!-- Form to run a new yield estimate -->
+    <section class="panel">
+        <h2>Estimate yield for a loom</h2>
+
+        <p class="muted" th:if="${#lists.isEmpty(looms)}">
+            You have not added any looms yet. <a class="link-strong" th:href="@{/looms}">Add a loom first →</a>
+        </p>
+
+        <form th:if="${!#lists.isEmpty(looms)}" method="post" th:action="@{/yield/estimate}" class="form">
+            <label>
+                Select loom
+                <select name="loomId" required>
+                    <option th:each="l : ${looms}" th:value="${l.id}"
+                            th:text="${l.loomType} + ' (' + ${l.weeklyHours} + ' hrs/week · ' + ${l.status} + ')'">Pit Loom</option>
+                </select>
+            </label>
+
+            <label>
+                Yarn type
+                <select name="yarnType" required>
+                    <option value="Cotton">Cotton (~6.0 m / kg)</option>
+                    <option value="Jamdani">Jamdani Cotton (~8.0 m / kg)</option>
+                    <option value="Silk">Silk (~9.0 m / kg)</option>
+                    <option value="Muslin">Muslin (~12.0 m / kg)</option>
+                    <option value="Jute Blend">Jute Blend (~4.5 m / kg)</option>
+                </select>
+            </label>
+
+            <label>
+                Planned yarn input (kg)
+                <input type="number" name="yarnInput" step="0.1" min="0.1" max="10000" placeholder="e.g. 5.0" required>
+            </label>
+
+            <label>
+                Expected wastage % (optional — leave blank to auto-estimate by loom type)
+                <input type="number" name="wastagePercent" step="0.5" min="0" max="50" placeholder="Auto (7% - 12%)">
+            </label>
+
+            <button class="btn">Calculate yield</button>
+        </form>
+    </section>
+
+    <!-- Summary across saved estimates -->
+    <section class="panel" th:if="${!#lists.isEmpty(estimates)}">
+        <h2>Overall summary</h2>
+        <table class="kv">
+            <tr><th>Total planned yarn</th><td th:text="${#numbers.formatDecimal(totalYarn, 1, 'COMMA', 2, 'POINT')} + ' kg'">0.00 kg</td></tr>
+            <tr><th>Total expected cloth output</th><td><b th:text="${#numbers.formatDecimal(totalOutput, 1, 'COMMA', 2, 'POINT')} + ' meters'">0.00 meters</b></td></tr>
+            <tr><th>Average wastage</th><td th:text="${#numbers.formatDecimal(avgWastage, 1, 'COMMA', 2, 'POINT')} + '%'">0.00%</td></tr>
+        </table>
+    </section>
+
+    <!-- Saved estimates table -->
+    <section class="panel">
+        <h2>Saved loom yield estimates</h2>
+        <p class="muted" th:if="${#lists.isEmpty(estimates)}">No estimates yet. Run a calculation above to see expected output and wastage.</p>
+
+        <table class="list" th:if="${!#lists.isEmpty(estimates)}">
+            <tr>
+                <th>Loom</th>
+                <th>Yarn</th>
+                <th>Input (kg)</th>
+                <th>Wastage</th>
+                <th>Expected output</th>
+                <th>Est. time</th>
+                <th>Date</th>
+                <th></th>
+            </tr>
+            <tr th:each="e : ${estimates}">
+                <td><b th:text="${e.loom.loomType}">Pit Loom</b></td>
+                <td th:text="${e.yarnType}">Cotton</td>
+                <td th:text="${#numbers.formatDecimal(e.yarnInput, 1, 'COMMA', 2, 'POINT')} + ' kg'">5.00 kg</td>
+                <td>
+          <span class="badge"
+                th:classappend="${e.wastagePercent <= 10.0} ? 'b-stock' : 'b-pre'"
+                th:text="${#numbers.formatDecimal(e.wastagePercent, 1, 'COMMA', 1, 'POINT')} + '% (' + ${#numbers.formatDecimal(e.wastageKg, 1, 'COMMA', 2, 'POINT')} + ' kg)'">8.0%</span>
+                </td>
+                <td>
+                    <b th:text="${#numbers.formatDecimal(e.expectedOutput, 1, 'COMMA', 2, 'POINT')} + ' m'">27.60 m</b>
+                    <span class="muted small" th:text="' (~' + ${e.estimatedPieces} + ' pcs)'"> (~5 pcs)</span>
+                </td>
+                <td class="muted small" th:text="${e.estimatedWeeks > 0} ? (${e.estimatedWeeks} + ' wks') : '—'">1.2 wks</td>
+                <td class="muted small" th:text="${#temporals.format(e.createdOn, 'dd MMM yyyy')}">date</td>
+                <td>
+                    <form method="post" th:action="@{/yield/{id}/delete(id=${e.id})}">
+                        <button class="btn btn-outline btn-small">Remove</button>
+                    </form>
+                </td>
+            </tr>
+        </table>
+    </section>
+</main>
+
+<div th:replace="~{fragments :: footer}"></div>
+</body>
+</html>

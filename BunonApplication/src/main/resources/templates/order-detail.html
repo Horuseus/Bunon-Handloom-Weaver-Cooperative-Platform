@@ -18,6 +18,7 @@
       <tr><th>Shipping</th><td th:text="'৳ ' + ${#numbers.formatDecimal(order.shippingTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
       <tr><th>Total</th><td><b th:text="'৳ ' + ${#numbers.formatDecimal(order.grandTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td></tr>
     </table>
+    <p><a class="btn btn-outline btn-small" th:href="@{/orders/{id}/payments(id=${order.id})}">View full staged payment plan & escrow</a></p>
   </section>
 
   <section class="panel" th:each="so : ${order.subOrders}">
@@ -37,19 +38,32 @@
     </ul>
     <p class="muted small" th:text="'Subtotal ৳ ' + ${#numbers.formatDecimal(so.subtotal, 1, 'COMMA', 2, 'POINT')} + ' · Shipping ৳ ' + ${#numbers.formatDecimal(so.shippingFee, 1, 'COMMA', 2, 'POINT')}">totals</p>
 
-    <h3>Production progress</h3>
-    <div class="bar"><span class="seg s-mat" th:style="'width:' + ${so.progressPercent} + '%'"></span></div>
-    <ol class="progress-steps">
-      <li th:each="m : ${so.milestones}"
-          th:classappend="${m.status == 'COMPLETED'} ? 'done' : (${m.status == 'IN_PROGRESS'} ? 'doing' : '')">
-        <b th:text="${m.stepNo} + '. ' + ${m.stageLabel}">1. Yarn dyeing</b>
-        <span class="badge" th:text="${m.statusLabel}"
-              th:classappend="${m.status == 'COMPLETED'} ? 'b-stock' : (${m.status == 'IN_PROGRESS'} ? 'b-pre' : 'b-out')">Not started</span>
-        <span class="muted small" th:if="${m.note != null}" th:text="${m.note}">note</span>
-        <span class="muted small" th:if="${m.updatedOn != null}" th:text="${#temporals.format(m.updatedOn, 'dd MMM yyyy')}">date</span>
-      </li>
-    
-    </ol>
+    <!-- F9: Preload installments for this SubOrder so each stage shows its escrow status and Pay button -->
+    <div th:with="plan=${@paymentService.getInstallmentsForSubOrder(so)}">
+      <h3>Production progress & staged payments</h3>
+      <div class="bar"><span class="seg s-mat" th:style="'width:' + ${so.progressPercent} + '%'"></span></div>
+      <ol class="progress-steps">
+        <li th:each="m, iter : ${so.milestones}"
+            th:classappend="${m.status == 'COMPLETED'} ? 'done' : (${m.status == 'IN_PROGRESS'} ? 'doing' : '')">
+          <b th:text="${m.stepNo} + '. ' + ${m.stageLabel}">1. Yarn dyeing</b>
+          <span class="badge" th:text="${m.statusLabel}"
+                th:classappend="${m.status == 'COMPLETED'} ? 'b-stock' : (${m.status == 'IN_PROGRESS'} ? 'b-pre' : 'b-out')">Not started</span>
+          <span class="muted small" th:if="${m.note != null}" th:text="${m.note}">note</span>
+          <span class="muted small" th:if="${m.updatedOn != null}" th:text="${#temporals.format(m.updatedOn, 'dd MMM yyyy')}">date</span>
+
+          <!-- F9: Matching payment installment for this milestone -->
+          <th:block th:if="${iter.index < #lists.size(plan)}" th:with="inst=${plan[iter.index]}">
+            <span class="muted small"
+                  th:text="' · ৳ ' + ${#numbers.formatDecimal(inst.amount, 1, 'COMMA', 2, 'POINT')} + ' (' + ${inst.statusLabel} + ')'"> · ৳ 0.00 (Payment due)</span>
+            <form th:if="${inst.status == 'DUE'}" method="post" class="inline"
+                  th:action="@{/payments/{id}/pay(id=${inst.id})}">
+              <input type="hidden" name="redirectTo" value="order">
+              <button class="btn btn-small">Pay stage</button>
+            </form>
+          </th:block>
+        </li>
+      </ol>
+    </div>
 
     <!-- F18: delivery tracking, filled in by the administrator when the parcel is sent -->
     <div th:with="ship=${@shipmentService.find(so.id)}">
