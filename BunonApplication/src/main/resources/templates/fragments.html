@@ -115,12 +115,13 @@
     <a th:href="@{/shop}" th:classappend="${active == 'shop'} ? 'active'">🛍 My Shop</a>
     <span class="side-label">Orders</span>
     <a th:href="@{/quote-requests}" th:classappend="${active == 'quotes'} ? 'active'">✉ Quote Requests</a>
-    <a th:href="@{/weaver/orders}" th:classappend="${active == 'orders'} ? 'active'">🧾 Orders &amp; Progress</a>
+    <a th:href="@{/weaver/orders}" th:classappend="${active == 'orders'} ? 'active'">🧾 Orders & Progress</a>
     <span class="side-label">Weaving tools</span>
     <a th:href="@{/looms}" th:classappend="${active == 'looms'} ? 'active'">🧵 Looms</a>
+    <a th:href="@{/yield}" th:classappend="${active == 'yield'} ? 'active'">📊 Yield Estimator</a>
     <a th:href="@{/designs}" th:classappend="${active == 'designs'} ? 'active'">🎨 Designs</a>
     <a th:href="@{/price}" th:classappend="${active == 'price'} ? 'active'">💰 Pricing</a>
-    <a th:href="@{/availability}" th:classappend="${active == 'availability'} ? 'active'">📦 Stock &amp; Pre-orders</a>
+    <a th:href="@{/availability}" th:classappend="${active == 'availability'} ? 'active'">📦 Stock & Pre-orders</a>
     <a th:href="@{/passport}" th:classappend="${active == 'passport'} ? 'active'">🔖 QR Passports</a>
     <th:block sec:authorize="hasRole('COOPERATIVE_MEMBER')">
       <span class="side-label">Cooperative</span>

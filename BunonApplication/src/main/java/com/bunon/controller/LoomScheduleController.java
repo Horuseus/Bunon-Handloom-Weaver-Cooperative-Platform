@@ -8,6 +8,7 @@ import com.bunon.repository.ProductRepository;
 import com.bunon.repository.SubOrderRepository;
 import com.bunon.service.CurrentWeaverService;
 import com.bunon.service.LoomScheduleService;
+import com.bunon.service.YieldService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -29,15 +30,17 @@ public class LoomScheduleController {
     private final ProductRepository productRepository;
     private final LoomScheduleService scheduleService;
     private final CurrentWeaverService currentWeaver;
+    private final YieldService yieldService;
 
     public LoomScheduleController(LoomRepository loomRepository, SubOrderRepository subOrderRepository,
                                   ProductRepository productRepository, LoomScheduleService scheduleService,
-                                  CurrentWeaverService currentWeaver) {
+                                  CurrentWeaverService currentWeaver, YieldService yieldService) {
         this.loomRepository = loomRepository;
         this.subOrderRepository = subOrderRepository;
         this.productRepository = productRepository;
         this.scheduleService = scheduleService;
         this.currentWeaver = currentWeaver;
+        this.yieldService = yieldService;
     }
 
     // Show the page. "?hours=40" in the address asks for an estimate for a 40-hour order.
@@ -107,6 +110,7 @@ public class LoomScheduleController {
                 subOrderRepository.delete(job);
             }
         }
+        yieldService.deleteAllForLoom(id);         // F15: remove saved yield estimates before deleting the loom
         loomRepository.delete(loom);
         ra.addFlashAttribute("message", "Loom removed.");
         return "redirect:/looms";

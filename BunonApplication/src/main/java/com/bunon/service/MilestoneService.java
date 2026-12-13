@@ -15,12 +15,14 @@ public class MilestoneService {
     private final SubOrderRepository subOrderRepository;
     private final LoomRepository loomRepository;
     private final CurrentWeaverService currentWeaver;
+    private final PaymentService paymentService;
 
     public MilestoneService(SubOrderRepository subOrderRepository, LoomRepository loomRepository,
-                            CurrentWeaverService currentWeaver) {
+                            CurrentWeaverService currentWeaver, PaymentService paymentService) {
         this.subOrderRepository = subOrderRepository;
         this.loomRepository = loomRepository;
         this.currentWeaver = currentWeaver;
+        this.paymentService = paymentService;
     }
 
     public SubOrder ownedSubOrder(Long id) {
@@ -57,6 +59,10 @@ public class MilestoneService {
         }
 
         milestone.update(status, note);
+
+        if (Milestone.COMPLETED.equals(status)) {
+            paymentService.onMilestoneCompleted(milestone);
+        }
 
         if (sub.getNextMilestone() == null) {
             sub.setStatus(SubOrder.COMPLETED);

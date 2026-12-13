@@ -33,16 +33,19 @@ public class CheckoutService {
     private final ProductRepository productRepository;
     private final QuoteRepository quoteRepository;
     private final CustomRequestRepository requestRepository;
+    private final PaymentService paymentService;
 
     public CheckoutService(CartRepository cartRepository, OrderRepository orderRepository,
                            UserRepository userRepository, ProductRepository productRepository,
-                           QuoteRepository quoteRepository, CustomRequestRepository requestRepository) {
+                           QuoteRepository quoteRepository, CustomRequestRepository requestRepository,
+                           PaymentService paymentService) {
         this.cartRepository = cartRepository;
         this.orderRepository = orderRepository;
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.quoteRepository = quoteRepository;
         this.requestRepository = requestRepository;
+        this.paymentService = paymentService;
     }
 
     public Summary preview(Cart cart) {
@@ -156,6 +159,9 @@ public class CheckoutService {
         }
 
         order = orderRepository.save(order);
+        for (SubOrder sub : order.getSubOrders()) {
+            paymentService.createPlanForSubOrder(sub);
+        }
         cart.getItems().clear();
         cartRepository.save(cart);
         return order;
