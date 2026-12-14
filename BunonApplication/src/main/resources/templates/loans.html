@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Micro-loans')}"></head>
+<body>
+<div th:replace="~{fragments :: header}"></div>
+
+<div class="container workspace">
+  <aside th:replace="~{fragments :: weaverSidebar('loans')}"></aside>
+<main class="workspace-main">
+  <p class="eyebrow">Finance</p>
+  <h1 class="page-title">Artisan micro-loans</h1>
+  <p class="lead">Your credit score grows with completed customer orders and on-time repayments.</p>
+  <div th:replace="~{fragments :: flash}"></div>
+
+  <div class="stats">
+    <div class="stat stat-accent"><span>Credit score</span><b th:text="${credit.score} + ' / 850'">400</b></div>
+    <div class="stat"><span>Rating</span><b th:text="${credit.rating}">Starter</b></div>
+    <div class="stat"><span>Loan limit</span><b th:text="${credit.limitLabel}">৳ 0</b></div>
+    <div class="stat"><span>Completed orders</span><b th:text="${credit.completedOrders} + ' of ' + ${credit.totalOrders}">0</b></div>
+    <div class="stat"><span>On time / late</span><b th:text="${credit.onTimePayments} + ' / ' + ${credit.latePayments}">0</b></div>
+  </div>
+
+  <section class="panel">
+    <h3>Apply for a loan</h3>
+    <p class="muted" th:text="'Flat service charge: ' + ${#numbers.formatDecimal(credit.annualRate, 1, 0)} + '% per year. One active loan at a time.'"></p>
+    <form method="post" th:action="@{/loans}">
+      <div class="row">
+        <div>
+          <label for="amount">Amount (৳)</label>
+          <input id="amount" type="number" name="amount" th:min="${minAmount}" th:max="${credit.creditLimit.intValue()}" step="1" required>
+        </div>
+        <div>
+          <label for="months">Repay over</label>
+          <select id="months" name="months">
+            <option th:each="t : ${terms}" th:value="${t}" th:text="${t} + ' months'">3 months</option>
+          </select>
+        </div>
+      </div>
+      <label for="purpose">Purpose</label>
+      <input id="purpose" name="purpose" maxlength="200" placeholder="Yarn and dyes for new orders" required>
+      <button class="btn">Apply</button>
+    </form>
+  </section>
+
+  <p class="muted" th:if="${#lists.isEmpty(loans)}">You have no loans yet.</p>
+  <section class="panel" th:each="loan : ${loans}">
+    <h3 th:text="${loan.amountLabel} + ' · ' + ${loan.purpose}">Loan</h3>
+    <p>
+      <span class="badge" th:classappend="${loan.active} ? 'b-pre' : 'b-stock'" th:text="${loan.active} ? 'Active' : 'Repaid'">Active</span>
+      <span class="muted small" th:text="'Total ' + ${loan.totalLabel} + ' · Outstanding ' + ${loan.outstandingLabel} + ' · Score at approval ' + ${loan.scoreAtApproval}"></span>
+    </p>
+    <table class="list">
+      <tr><th>#</th><th>Due date</th><th>Amount</th><th>Status</th></tr>
+      <tr th:each="i : ${loan.installments}">
+        <td th:text="${i.installmentNo}">1</td>
+        <td th:text="${#temporals.format(i.dueDate, 'dd MMM yyyy')}">date</td>
+        <td th:text="${i.amountLabel}">৳ 0</td>
+        <td th:text="${i.paid} ? 'Paid ' + ${#temporals.format(i.paidOn, 'dd MMM yyyy')} : (${i.late} ? 'Overdue' : 'Due')">Due</td>
+      </tr>
+    </table>
+    <form th:if="${loan.active}" method="post" th:action="@{/loans/{id}/pay(id=${loan.id})}">
+      <button class="btn btn-small">Pay next installment</button>
+    </form>
+  </section>
+</main>
+</div>
+
+<div th:replace="~{fragments :: footer}"></div>
+</body>
+</html>
