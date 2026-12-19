@@ -1,19 +1,23 @@
 package com.bunon.service;
 
-import com.bunon.model.*;
-import com.bunon.repository.CourierRepository;
-import com.bunon.repository.ShipmentRepository;
-import com.bunon.repository.SubOrderRepository;
-import com.bunon.repository.UserRepository;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.bunon.model.Courier;
+import com.bunon.model.Shipment;
+import com.bunon.model.SubOrder;
+import com.bunon.model.User;
+import com.bunon.repository.CourierRepository;
+import com.bunon.repository.ShipmentRepository;
+import com.bunon.repository.SubOrderRepository;
+import com.bunon.repository.UserRepository;
 
 /**
  * F18 - Smart Courier Recommendation & Delay Alerts.
@@ -66,13 +70,15 @@ public class ShipmentService {
     private final CourierRepository courierRepository;
     private final SubOrderRepository subOrderRepository;
     private final UserRepository userRepository;
+    private final PaymentService paymentService;
 
     public ShipmentService(ShipmentRepository shipmentRepository, CourierRepository courierRepository,
-                           SubOrderRepository subOrderRepository, UserRepository userRepository) {
+                           SubOrderRepository subOrderRepository, UserRepository userRepository,PaymentService paymentService) {
         this.shipmentRepository = shipmentRepository;
         this.courierRepository = courierRepository;
         this.subOrderRepository = subOrderRepository;
         this.userRepository = userRepository;
+         this.paymentService = paymentService;
     }
 
     /** The parcel for an order, or null if it has not been dispatched yet (used by the customer's order page). */
@@ -236,6 +242,9 @@ public class ShipmentService {
         if (shipmentRepository.existsBySubOrderId(subOrderId)) {
             throw new IllegalArgumentException("A parcel was already recorded for this order.");
         }
+        if (!paymentService.isFullyPaid(sub)) {
+            throw new IllegalArgumentException("The customer has not paid every production stage yet. Dispatch after the payment is complete.");
+        }
         Courier courier = courierRepository.findById(courierId)
                 .orElseThrow(() -> new IllegalArgumentException("Please choose a courier."));
         if (!courier.isActive()) {
@@ -260,8 +269,11 @@ public class ShipmentService {
         Recommendation chosen = recommend(sub).options().stream()
                 .filter(r -> r.courier().getId().equals(courierId)).findFirst().orElseThrow();
         User admin = userRepository.findByEmail(adminEmail).orElseThrow();
-        return shipmentRepository.save(new Shipment(sub, courier, tracking, sent,
-                sent.plusDays(chosen.expectedDays()), chosen.risk(), chosen.reason(), admin));
+        Shipment saved = shipmentRepository.save(new Shipment(sub, courier, tracking, sent,
+            sent.plusDays(chosen.expectedDays()), chosen.risk(), chosen.reason(), admin));
+
+        sub.setShipment(saved);
+        return saved;
     }
 
     @Transactional

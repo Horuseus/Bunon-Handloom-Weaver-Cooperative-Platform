@@ -9,14 +9,14 @@
 <main class="workspace-main">
   <p class="eyebrow">Finance</p>
   <h1 class="page-title">Artisan micro-loans</h1>
-  <p class="lead">Your credit score grows with completed customer orders and on-time repayments.</p>
+  <p class="lead">Your credit score grows with customer orders delivered and on-time repayments.</p>
   <div th:replace="~{fragments :: flash}"></div>
 
   <div class="stats">
     <div class="stat stat-accent"><span>Credit score</span><b th:text="${credit.score} + ' / 850'">400</b></div>
     <div class="stat"><span>Rating</span><b th:text="${credit.rating}">Starter</b></div>
     <div class="stat"><span>Loan limit</span><b th:text="${credit.limitLabel}">৳ 0</b></div>
-    <div class="stat"><span>Completed orders</span><b th:text="${credit.completedOrders} + ' of ' + ${credit.totalOrders}">0</b></div>
+    <div class="stat"><span>Delivered orders</span><b th:text="${credit.completedOrders} + ' of ' + ${credit.totalOrders}">0</b></div>
     <div class="stat"><span>On time / late</span><b th:text="${credit.onTimePayments} + ' / ' + ${credit.latePayments}">0</b></div>
   </div>
 
@@ -46,10 +46,16 @@
   <section class="panel" th:each="loan : ${loans}">
     <h3 th:text="${loan.amountLabel} + ' · ' + ${loan.purpose}">Loan</h3>
     <p>
-      <span class="badge" th:classappend="${loan.active} ? 'b-pre' : 'b-stock'" th:text="${loan.active} ? 'Active' : 'Repaid'">Active</span>
-      <span class="muted small" th:text="'Total ' + ${loan.totalLabel} + ' · Outstanding ' + ${loan.outstandingLabel} + ' · Score at approval ' + ${loan.scoreAtApproval}"></span>
+      <span class="badge" th:text="${loan.statusLabel}"
+            th:classappend="${loan.rejected} ? 'b-danger' : (${loan.repaid} ? 'b-stock' : 'b-pre')">Waiting for review</span>
+      <span class="muted small" th:if="${!loan.rejected}"
+            th:text="'Total ' + ${loan.totalLabel} + (${loan.pending} ? ' (estimate)' : ' · Outstanding ' + ${loan.outstandingLabel}) + ' · Score when applied ' + ${loan.scoreAtApproval}"></span>
     </p>
-    <table class="list">
+    <p class="muted small" th:if="${loan.pending}">An administrator is reviewing this request. Your repayment schedule appears here once it is approved.</p>
+    <p class="muted small" th:if="${loan.active and loan.requestedAmount != loan.amount}"
+       th:text="'You asked for ' + ${loan.requestedLabel} + '. The approved amount is ' + ${loan.amountLabel} + '.'"></p>
+    <p class="muted small" th:if="${loan.reviewNote != null}" th:text="'Note from Bunon: ' + ${loan.reviewNote}"></p>
+    <table class="list" th:unless="${#lists.isEmpty(loan.installments)}">
       <tr><th>#</th><th>Due date</th><th>Amount</th><th>Status</th></tr>
       <tr th:each="i : ${loan.installments}">
         <td th:text="${i.installmentNo}">1</td>

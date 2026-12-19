@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Loan applications')}"></head>
+<body>
+<div th:replace="~{fragments :: header}"></div>
+
+<main class="container">
+  <p class="eyebrow">Administrator</p>
+  <h1 class="page-title">Loan applications</h1>
+  <p class="lead">Review weaver micro-loan requests. Approve (or lower the amount) or reject with a reason.</p>
+  <div th:replace="~{fragments :: flash}"></div>
+
+  <section class="panel">
+    <h3>Waiting for review</h3>
+    <p th:if="${#lists.isEmpty(pending)}" class="muted">No applications are waiting.</p>
+    <table class="list" th:unless="${#lists.isEmpty(pending)}">
+      <tr><th>#</th><th>Weaver</th><th>Requested</th><th>Term</th><th>Score</th><th>Applied</th><th></th></tr>
+      <tr th:each="l : ${pending}">
+        <td th:text="${l.id}">1</td>
+        <td th:text="${l.weaver.name} + ', ' + ${l.weaver.district}">Weaver</td>
+        <td th:text="${l.requestedLabel}">৳ 0</td>
+        <td th:text="${l.termMonths} + ' months'">3 months</td>
+        <td th:text="${l.scoreAtApproval}">400</td>
+        <td th:text="${#temporals.format(l.appliedOn, 'dd MMM yyyy')}">date</td>
+        <td><a class="btn btn-small" th:href="@{/admin/loans/{id}(id=${l.id})}">Review</a></td>
+      </tr>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h3>Already reviewed</h3>
+    <p th:if="${#lists.isEmpty(reviewed)}" class="muted">Nothing reviewed yet.</p>
+    <table class="list" th:unless="${#lists.isEmpty(reviewed)}">
+      <tr><th>#</th><th>Weaver</th><th>Amount</th><th>Status</th><th>Reviewed</th><th></th></tr>
+      <tr th:each="l : ${reviewed}">
+        <td th:text="${l.id}">1</td>
+        <td th:text="${l.weaver.name}">Weaver</td>
+        <td th:text="${l.amountLabel}">৳ 0</td>
+        <td><span class="badge" th:text="${l.statusLabel}"
+                  th:classappend="${l.rejected} ? 'b-danger' : (${l.repaid} ? 'b-stock' : 'b-pre')">Approved</span></td>
+        <td th:text="${l.reviewedOn != null} ? ${#temporals.format(l.reviewedOn, 'dd MMM yyyy')} : 'Before review step'">date</td>
+        <td><a class="btn btn-small btn-outline" th:href="@{/admin/loans/{id}(id=${l.id})}">Open</a></td>
+      </tr>
+    </table>
+  </section>
+</main>
+
+<div th:replace="~{fragments :: footer}"></div>
+</body>
+</html>

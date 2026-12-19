@@ -23,8 +23,8 @@
         <tr><th>Items subtotal</th><td th:text="'৳ ' + ${#numbers.formatDecimal(sub.subtotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
         <tr><th>Platform commission</th><td th:text="'৳ ' + ${#numbers.formatDecimal(sub.commission, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
         <tr><th>Your share</th><td><b th:text="'৳ ' + ${#numbers.formatDecimal(sub.weaverShare, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td></tr>
-        <tr><th>Status</th><td><span class="badge" th:text="${sub.statusLabel}"
-              th:classappend="${sub.status == 'COMPLETED'} ? 'b-stock' : (${sub.status == 'PLACED'} ? 'b-out' : 'b-pre')">Status</span></td></tr>
+        <tr><th>Status</th><td><span class="badge" th:text="${sub.customerStatusLabel}"
+             th:classappend="${sub.customerStatusClass}">Status</span></td></tr>
       </table>
       <ul class="jobs">
         <li th:each="i : ${sub.items}">
@@ -78,6 +78,18 @@
         </form>
       </li>
     </ol>
+  </section>
+
+  <!-- F18: delivery progress-->
+  <section class="panel" th:if="${sub.order != null}">
+    <h3>Delivery</h3>
+    <p class="muted small" th:if="${sub.deliveryStep == 0}">Delivery starts once you finish all four stages.</p>
+    <p class="muted small" th:if="${sub.deliveryStep == 1}">All stages are done. Bunon will hand this order to a courier next.</p>
+    <th:block th:if="${sub.deliveryStep > 0}">
+      <ol th:replace="~{fragments :: deliveryTimeline(${sub})}"></ol>
+      <p class="muted small" th:if="${sub.shipment != null}"
+         th:text="${sub.shipment.courier.name} + ' · tracking ' + ${sub.shipment.trackingNumber}">Courier</p>
+    </th:block>
   </section>
 </main>
 </div>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Loan review')}"></head>
+<body>
+<div th:replace="~{fragments :: header}"></div>
+
+<main class="container">
+  <p><a class="link-strong" th:href="@{/admin/loans}">← Back to loan applications</a></p>
+  <h1 class="page-title" th:text="'Loan application #' + ${loan.id}">Loan</h1>
+  <div th:replace="~{fragments :: flash}"></div>
+
+  <div class="grid-2">
+    <section class="panel">
+      <h3>Application</h3>
+      <table class="kv">
+        <tr><th>Weaver</th><td th:text="${loan.weaver.name} + ', ' + ${loan.weaver.district}">Weaver</td></tr>
+        <tr><th>Purpose</th><td th:text="${loan.purpose}">Yarn</td></tr>
+        <tr><th>Requested</th><td th:text="${loan.requestedLabel}">৳ 0</td></tr>
+        <tr th:unless="${loan.pending or loan.rejected}"><th>Approved amount</th><td th:text="${loan.amountLabel}">৳ 0</td></tr>
+        <tr><th>Term</th><td th:text="${loan.termMonths} + ' months at ' + ${#numbers.formatDecimal(loan.annualRate, 1, 0)} + '% per year'">3 months</td></tr>
+        <tr><th>Total to repay</th><td th:text="${loan.totalLabel}">৳ 0</td></tr>
+        <tr><th>Applied</th><td th:text="${#temporals.format(loan.appliedOn, 'dd MMM yyyy')}">date</td></tr>
+        <tr><th>Status</th><td><span class="badge" th:text="${loan.statusLabel}"
+              th:classappend="${loan.rejected} ? 'b-danger' : (${loan.repaid} ? 'b-stock' : 'b-pre')">Pending</span></td></tr>
+        <tr th:if="${loan.reviewedOn != null}"><th>Reviewed</th>
+          <td th:text="${#temporals.format(loan.reviewedOn, 'dd MMM yyyy')} + (${loan.reviewedBy != null} ? ' by ' + ${loan.reviewedBy.name} : '')">date</td></tr>
+        <tr th:if="${loan.reviewNote != null}"><th>Note</th><td th:text="${loan.reviewNote}">note</td></tr>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h3>Weaver credit record</h3>
+      <table class="kv">
+        <tr><th>Credit score</th><td><b th:text="${credit.score} + ' / 850 (' + ${credit.rating} + ')'">400</b></td></tr>
+        <tr><th>Loan limit</th><td th:text="${credit.limitLabel}">৳ 0</td></tr>
+        <tr><th>Delivered orders</th><td th:text="${credit.completedOrders} + ' of ' + ${credit.totalOrders}">0</td></tr>
+        <tr><th>On time / late payments</th><td th:text="${credit.onTimePayments} + ' / ' + ${credit.latePayments}">0 / 0</td></tr>
+        <tr><th>All loans</th><td th:text="${#lists.size(history)}">1</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <section class="panel" th:if="${loan.pending}">
+    <h3>Decision</h3>
+    <div class="grid-2">
+      <form method="post" th:action="@{/admin/loans/{id}/approve(id=${loan.id})}">
+        <h4>Approve</h4>
+        <label for="amount">Approved amount (৳). Leave empty to approve the full request.</label>
+        <input id="amount" type="number" name="amount" min="1000" th:max="${loan.requestedAmount.intValue()}" step="1"
+               th:placeholder="${loan.requestedAmount.intValue()}">
+        <label for="approveNote">Note for the weaver (optional)</label>
+        <input id="approveNote" name="note" maxlength="300">
+        <p><button class="btn">Approve loan</button></p>
+      </form>
+      <form method="post" th:action="@{/admin/loans/{id}/reject(id=${loan.id})}">
+        <h4>Reject</h4>
+        <label for="rejectNote">Reason (shown to the weaver)</label>
+        <textarea id="rejectNote" name="note" rows="3" minlength="10" maxlength="300" required></textarea>
+        <p><button class="btn btn-outline">Reject application</button></p>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel" th:if="${not #lists.isEmpty(loan.installments)}">
+    <h3>Repayment schedule</h3>
+    <table class="list">
+      <tr><th>#</th><th>Due date</th><th>Amount</th><th>Status</th></tr>
+      <tr th:each="i : ${loan.installments}">
+        <td th:text="${i.installmentNo}">1</td>
+        <td th:text="${#temporals.format(i.dueDate, 'dd MMM yyyy')}">date</td>
+        <td th:text="${i.amountLabel}">৳ 0</td>
+        <td th:text="${i.paid} ? 'Paid ' + ${#temporals.format(i.paidOn, 'dd MMM yyyy')} : (${i.late} ? 'Overdue' : 'Due')">Due</td>
+      </tr>
+    </table>
+  </section>
+</main>
+
+<div th:replace="~{fragments :: footer}"></div>
+</body>
+</html>

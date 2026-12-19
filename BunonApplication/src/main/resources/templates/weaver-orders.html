@@ -21,8 +21,8 @@
       <td th:text="'৳ ' + ${#numbers.formatDecimal(so.subtotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
       <td th:text="'৳ ' + ${#numbers.formatDecimal(so.weaverShare, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
       <td th:text="${so.progressPercent} + '%'">0%</td>
-      <td><span class="badge" th:text="${so.statusLabel}"
-                th:classappend="${so.status == 'COMPLETED'} ? 'b-stock' : (${so.status == 'PLACED'} ? 'b-out' : 'b-pre')">Status</span></td>
+      <td><span class="badge" th:text="${so.customerStatusLabel}"
+          th:classappend="${so.customerStatusClass}">Status</span></td>
       <td><a class="btn btn-small" th:href="@{/weaver/orders/{id}(id=${so.id})}">Open</a></td>
     </tr>
   </table>

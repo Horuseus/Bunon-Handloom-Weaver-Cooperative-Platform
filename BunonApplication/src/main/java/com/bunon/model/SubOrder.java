@@ -15,6 +15,11 @@ public class SubOrder {
     public static final String PLACED = "PLACED";
     public static final String IN_PRODUCTION = "IN_PRODUCTION";
     public static final String COMPLETED = "COMPLETED";
+        // F18
+    public static final String AWAITING_DELIVERY = "AWAITING_DELIVERY";
+    public static final String DISPATCHED = "DISPATCHED";
+    public static final String IN_TRANSIT = "IN_TRANSIT";
+    public static final String DELIVERED = "DELIVERED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,6 +43,9 @@ public class SubOrder {
     private int hoursRequired;
     private String status = PLACED;
     private boolean done = false;
+        
+    @OneToOne(mappedBy = "subOrder")
+    private Shipment shipment;
 
     @OneToMany(mappedBy = "subOrder", cascade = CascadeType.ALL)
     @OrderBy("id")
@@ -148,5 +156,51 @@ public class SubOrder {
     }
 
     public List<OrderItem> getItems() { return items; }
+    public Shipment getShipment() { return shipment; }
+    public void setShipment(Shipment shipment) { this.shipment = shipment; }
+
+    
+    public String getCustomerStatus() {
+        if (!COMPLETED.equals(status)) {
+            return PLACED.equals(status) ? PLACED : IN_PRODUCTION;
+        }
+        if (order == null) {
+            return COMPLETED;              // a manual loom job has nothing to deliver
+        }
+        if (shipment == null) {
+            return AWAITING_DELIVERY;
+        }
+        return shipment.getStatus();       // DISPATCHED, IN_TRANSIT or DELIVERED
+    }
+
+    public String getCustomerStatusLabel() {
+        return switch (getCustomerStatus()) {
+            case PLACED -> "Placed";
+            case IN_PRODUCTION -> "In production";
+            case AWAITING_DELIVERY -> "Waiting for delivery";
+            case DISPATCHED -> "Dispatched";
+            case IN_TRANSIT -> "In transit";
+            case DELIVERED -> "Delivered";
+            default -> "Completed";
+        };
+    }
+
+    public String getCustomerStatusClass() {
+        String s = getCustomerStatus();
+        if (DELIVERED.equals(s) || COMPLETED.equals(s)) return "b-stock";
+        if (PLACED.equals(s)) return "b-out";
+        return "b-pre";
+    }
+
+    /** 0 = still in production, 1 = waiting for courier, 2 = dispatched, 3 = in transit, 4 = delivered. */
+    public int getDeliveryStep() {
+        return switch (getCustomerStatus()) {
+            case AWAITING_DELIVERY -> 1;
+            case DISPATCHED -> 2;
+            case IN_TRANSIT -> 3;
+            case DELIVERED -> 4;
+            default -> 0;
+        };
+    }
     public List<Milestone> getMilestones() { return milestones; }
 }

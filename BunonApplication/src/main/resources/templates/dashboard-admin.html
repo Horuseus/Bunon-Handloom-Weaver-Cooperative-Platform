@@ -45,6 +45,7 @@
           <li><b>Weaver verification</b><span><a th:href="@{/admin/verification}" th:text="${pendingVerifications} + ' waiting'">0 waiting</a></span></li>
           <li><b>Craft seals</b><span><a th:href="@{/admin/seals}">Manage seals</a></span></li>
           <li><b>Deliveries</b><span><a th:href="@{/admin/shipments}" th:text="${readyToShip} + ' to send · ' + ${lateParcels} + ' late'">0 to send</a></span></li>
+          <li><b>Micro-loans</b><span><a th:href="@{/admin/loans}" th:text="${pendingLoans} + ' waiting'">0 waiting</a></span></li>
           <li><b>Income impact</b><span><a th:href="@{/admin/analytics}">Open report</a></span></li>
           <li><b>Disputes</b><span><a th:href="@{/admin/disputes}" th:text="${openDisputes} + ' open'">0 open</a></span></li>
         </ul>

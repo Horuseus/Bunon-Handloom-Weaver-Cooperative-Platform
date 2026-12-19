@@ -85,6 +85,48 @@ public class Order {
             default -> s.replace('_', ' ');
         };
     }
+        /** F18: the status shown to the customer  */
+    public String getCustomerStatus() {
+        if (subOrders.isEmpty()) {
+            return "PLACED";
+        }
+        int total = subOrders.size();
+        int delivered = 0, awaiting = 0, inTransit = 0, producing = 0;
+        for (SubOrder sub : subOrders) {
+            switch (sub.getCustomerStatus()) {
+                case SubOrder.DELIVERED -> delivered++;
+                case SubOrder.AWAITING_DELIVERY -> awaiting++;
+                case SubOrder.IN_TRANSIT -> inTransit++;
+                case SubOrder.DISPATCHED -> { }
+                default -> producing++;
+            }
+        }
+        if (delivered == total) return SubOrder.DELIVERED;
+        if (producing > 0) return getStatus();                    // PLACED or IN_PRODUCTION
+        if (awaiting == total) return SubOrder.AWAITING_DELIVERY;
+        if (awaiting > 0) return "PARTLY_SHIPPED";
+        return inTransit > 0 ? SubOrder.IN_TRANSIT : SubOrder.DISPATCHED;
+    }
+
+    public String getCustomerStatusLabel() {
+        return switch (getCustomerStatus()) {
+            case "PLACED" -> "Placed";
+            case "IN_PRODUCTION" -> "In production";
+            case "AWAITING_DELIVERY" -> "Waiting for delivery";
+            case "PARTLY_SHIPPED" -> "Partly shipped";
+            case "DISPATCHED" -> "Dispatched";
+            case "IN_TRANSIT" -> "In transit";
+            case "DELIVERED" -> "Delivered";
+            default -> "Completed";
+        };
+    }
+
+    public String getCustomerStatusClass() {
+        String s = getCustomerStatus();
+        if ("DELIVERED".equals(s)) return "b-stock";
+        if ("PLACED".equals(s)) return "b-out";
+        return "b-pre";
+    }
 
     // --- Getters ---
     public Long getId() { return id; }

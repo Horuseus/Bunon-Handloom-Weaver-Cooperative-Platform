@@ -25,12 +25,16 @@
     <h3>Ready to dispatch</h3>
     <p th:if="${#lists.isEmpty(ready)}" class="muted">No finished orders are waiting for a courier.</p>
     <table class="list" th:unless="${#lists.isEmpty(ready)}">
-      <tr><th>Order</th><th>Weaver</th><th>Send to</th><th></th></tr>
-      <tr th:each="s : ${ready}">
+      <tr><th>Order</th><th>Weaver</th><th>Send to</th><th>Payment</th><th></th></tr>
+      <tr th:each="s : ${ready}" th:with="paid=${@paymentService.isFullyPaid(s)}">
         <td th:text="'#' + ${s.id} + ' ' + ${s.title}">#1 Saree</td>
         <td th:text="${s.weaver.name} + ', ' + ${s.weaver.district}">Weaver</td>
         <td th:text="${s.order.deliveryAddress}">address</td>
-        <td><a class="btn btn-small" th:href="@{/admin/shipments/dispatch/{id}(id=${s.id})}">Choose courier</a></td>
+        <td><span class="badge" th:text="${paid} ? 'Paid' : 'Waiting for customer'" th:classappend="${paid} ? 'b-stock' : 'b-out'">Paid</span></td>
+        <td>
+          <a th:if="${paid}" class="btn btn-small" th:href="@{/admin/shipments/dispatch/{id}(id=${s.id})}">Choose courier</a>
+          <span th:unless="${paid}" class="muted small">Dispatch after payment</span>
+        </td>
       </tr>
     </table>
   </section>
