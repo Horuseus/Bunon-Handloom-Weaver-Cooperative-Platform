@@ -33,7 +33,8 @@ public class LoanService {
     public CreditScore evaluate(Weaver weaver) {
         List<SubOrder> orders = subOrders.findByWeaverIdOrderByIdDesc(weaver.getId()).stream()
                 .filter(s -> s.getOrder() != null).toList();
-        int completed = (int) orders.stream().filter(s -> SubOrder.COMPLETED.equals(s.getStatus())).count();
+                // F18 link
+        int completed = (int) orders.stream().filter(s -> SubOrder.DELIVERED.equals(s.getCustomerStatus())).count();
         List<RepaymentInstallment> parts = history(weaver).stream().flatMap(l -> l.getInstallments().stream()).toList();
         int onTime = (int) parts.stream().filter(i -> i.isPaid() && !i.isLate()).count();
         int late = (int) parts.stream().filter(RepaymentInstallment::isLate).count();
