@@ -33,7 +33,8 @@ public class LoanController {
                         RedirectAttributes redirect) {
         try {
             LoanApplication loan = loanService.apply(currentWeaver.get(), purpose, amount, months);
-            redirect.addFlashAttribute("message", "Loan of " + loan.getAmountLabel() + " approved. Your schedule is below.");
+            redirect.addFlashAttribute("message", "Your application for " + loan.getRequestedLabel()
+                    + " was sent. An administrator will review it and the result will appear below.");
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute("error", e.getMessage());
         }
