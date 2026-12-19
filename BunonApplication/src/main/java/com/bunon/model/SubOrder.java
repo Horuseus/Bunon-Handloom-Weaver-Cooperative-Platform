@@ -159,7 +159,7 @@ public class SubOrder {
     public Shipment getShipment() { return shipment; }
     public void setShipment(Shipment shipment) { this.shipment = shipment; }
 
-    /** F18: PLACED / IN_PRODUCTION while weaving, then AWAITING_DELIVERY, then follows the parcel. */
+    
     public String getCustomerStatus() {
         if (!COMPLETED.equals(status)) {
             return PLACED.equals(status) ? PLACED : IN_PRODUCTION;

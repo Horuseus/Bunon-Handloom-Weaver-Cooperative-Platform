@@ -172,6 +172,25 @@
   </div>
 </section>
 
+
+<!-- F18: Delivery timeline -->
+<ol th:fragment="deliveryTimeline(so)" class="progress-steps">
+  <li th:classappend="${so.deliveryStep > 1} ? 'done' : (${so.deliveryStep == 1} ? 'doing' : '')">
+    <b>1. Packed, waiting for courier</b>
+  </li>
+  <li th:classappend="${so.deliveryStep > 2} ? 'done' : (${so.deliveryStep == 2} ? 'doing' : '')">
+    <b>2. Handed to courier</b>
+    <span class="muted small" th:if="${so.shipment != null}" th:text="${#temporals.format(so.shipment.dispatchedOn, 'dd MMM yyyy')}">date</span>
+  </li>
+  <li th:classappend="${so.deliveryStep > 3} ? 'done' : (${so.deliveryStep == 3} ? 'doing' : '')">
+    <b>3. In transit</b>
+  </li>
+  <li th:classappend="${so.deliveryStep == 4} ? 'done'">
+    <b>4. Delivered</b>
+    <span class="muted small" th:if="${so.shipment != null and so.shipment.deliveredOn != null}" th:text="${#temporals.format(so.shipment.deliveredOn, 'dd MMM yyyy')}">date</span>
+  </li>
+</ol>
+
 <footer th:fragment="footer" class="site-footer">
   <div class="container">
     <b>বুনন Bunon</b> · Handloom, direct from the weaver. No mohajan in between.

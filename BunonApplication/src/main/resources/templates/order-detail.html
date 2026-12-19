@@ -24,8 +24,8 @@
   <section class="panel" th:each="so : ${order.subOrders}">
     <div class="request-head">
       <b th:text="'Order #' + ${so.id} + ' · ' + ${so.title}">Order</b>
-      <span class="badge" th:text="${so.statusLabel}"
-            th:classappend="${so.status == 'COMPLETED'} ? 'b-stock' : (${so.status == 'PLACED'} ? 'b-out' : 'b-pre')">Status</span>
+      <span class="badge" th:text="${so.customerStatusLabel}" 
+            th:classappend="${so.customerStatusClass}">Status</span>
     </div>
     <p class="muted small" th:text="'Woven by ' + ${so.weaver.name} + ', ' + ${so.weaver.district}">Weaver</p>
 
@@ -65,15 +65,23 @@
       </ol>
     </div>
 
-    <!-- F18: delivery tracking, filled in by the administrator when the parcel is sent -->
-    <div th:with="ship=${@shipmentService.find(so.id)}">
+    <!-- F18: delivery tracking. Waiting for delivery, dispatched, in transit, delivered (set by the administrator) -->
+    <div th:with="ship=${so.shipment}">
       <h3>Delivery</h3>
-      <p class="muted small" th:if="${ship == null}"
-         th:text="${so.status == 'COMPLETED'} ? 'Your order is finished and waiting for a courier.' : 'Delivery starts once all production stages are finished.'">Waiting</p>
+      <p class="muted small" th:if="${so.deliveryStep == 0}">Delivery starts once all production stages are finished.</p>
+
+      <th:block th:if="${so.deliveryStep > 0}">
+        <div class="flash ok" th:if="${so.customerStatus == 'AWAITING_DELIVERY'}">
+          All production stages are finished. Your order is packed and waiting for delivery. We will hand it to a courier soon.
+        </div>
+        <div class="flash ok" th:if="${so.customerStatus == 'DELIVERED'}"
+             th:text="'Delivered on ' + ${#temporals.format(ship.deliveredOn, 'dd MMM yyyy')} + '. If something is not right, please report a problem below.'">Delivered.</div>
+        <ol th:replace="~{fragments :: deliveryTimeline(${so})}"></ol>
+      </th:block>
+
       <table class="kv" th:if="${ship != null}">
         <tr><th>Courier</th><td th:text="${ship.courier.name}">Courier</td></tr>
         <tr><th>Tracking number</th><td><b th:text="${ship.trackingNumber}">SB123</b></td></tr>
-        <tr><th>Status</th><td><span class="badge" th:text="${ship.statusLabel}" th:classappend="${ship.status == 'DELIVERED'} ? 'b-stock' : 'b-pre'">Dispatched</span></td></tr>
         <tr><th>Sent</th><td th:text="${#temporals.format(ship.dispatchedOn, 'dd MMM yyyy')}">date</td></tr>
         <tr th:if="${!ship.delivered}"><th>Expected</th><td th:text="${#temporals.format(ship.expectedOn, 'dd MMM yyyy')}">date</td></tr>
         <tr th:if="${ship.delivered}"><th>Delivered</th><td th:text="${#temporals.format(ship.deliveredOn, 'dd MMM yyyy')}">date</td></tr>
