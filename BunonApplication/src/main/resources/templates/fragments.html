@@ -56,6 +56,7 @@
         <li><a th:href="@{/shop}">My Shop</a></li>
         <li><a th:href="@{/quote-requests}">Quote Requests</a></li>
         <li><a th:href="@{/weaver/orders}">Orders</a></li>
+        <li><a th:href="@{/loans}">Micro-loans</a></li>
       </th:block>
 
       <th:block sec:authorize="hasRole('COOPERATIVE_MEMBER')">
@@ -63,6 +64,7 @@
         <li><a th:href="@{/shop}">My Shop</a></li>
         <li><a th:href="@{/quote-requests}">Quote Requests</a></li>
         <li><a th:href="@{/weaver/orders}">Orders</a></li>
+        <li><a th:href="@{/loans}">Micro-loans</a></li>
         <li><a th:href="@{/group-buys}">Group Buying</a></li>
         <li><a th:href="@{/price-tracker}">Price Tracker</a></li>
         <li><a th:href="@{/ledger}">Revenue Ledger</a></li>
@@ -124,6 +126,8 @@
     <a th:href="@{/price}" th:classappend="${active == 'price'} ? 'active'">💰 Pricing</a>
     <a th:href="@{/availability}" th:classappend="${active == 'availability'} ? 'active'">📦 Stock & Pre-orders</a>
     <a th:href="@{/passport}" th:classappend="${active == 'passport'} ? 'active'">🔖 QR Passports</a>
+    <span class="side-label">Finance</span>
+    <a th:href="@{/loans}" th:classappend="${active == 'loans'} ? 'active'">💳 Micro-loans</a>
     <th:block sec:authorize="hasRole('COOPERATIVE_MEMBER')">
       <span class="side-label">Cooperative</span>
       <a th:href="@{/group-buys}" th:classappend="${active == 'groupbuys'} ? 'active'">🤝 Group Buying</a>

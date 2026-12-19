@@ -32,7 +32,7 @@ public class SecurityConfig {
                         // 2. Weaver tools: only weavers and cooperative members (includes F15 yield estimator)
                         .requestMatchers("/passport/*/entries", "/looms/**", "/jobs/**", "/designs/**",
                                 "/price/**", "/availability/**", "/verification/**",
-                                "/quote-requests/**", "/weaver-orders/**", "/weaver/orders/**", "/yield/**").hasAnyRole("WEAVER", "COOPERATIVE_MEMBER")
+                                "/quote-requests/**", "/weaver-orders/**", "/weaver/orders/**", "/yield/**", "/loans/**").hasAnyRole("WEAVER", "COOPERATIVE_MEMBER")
                         // Cooperative tools: only cooperative members (group buying, price tracker and revenue ledger)
                         .requestMatchers("/group-buys/**", "/price-tracker/**", "/ledger/**").hasRole("COOPERATIVE_MEMBER")
                         // 3. Customer tools: only customers (includes F9 staged payments)
