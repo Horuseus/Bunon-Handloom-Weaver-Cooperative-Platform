@@ -147,6 +147,17 @@ public class PaymentService {
         }
     }
 
+        /** F18 */
+    @Transactional
+    public boolean isFullyPaid(SubOrder sub) {
+        for (PaymentInstallment inst : getInstallmentsForSubOrder(sub)) {
+            if (!PaymentInstallment.HELD.equals(inst.getStatus()) && !PaymentInstallment.RELEASED.equals(inst.getStatus())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // --- Helper totals used by Thymeleaf templates ---
     public double sumByStatus(List<PaymentInstallment> list, String status) {
         double sum = 0.0;

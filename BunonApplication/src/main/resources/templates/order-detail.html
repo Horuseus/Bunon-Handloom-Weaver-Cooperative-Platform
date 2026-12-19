@@ -74,6 +74,9 @@
         <div class="flash ok" th:if="${so.customerStatus == 'AWAITING_DELIVERY'}">
           All production stages are finished. Your order is packed and waiting for delivery. We will hand it to a courier soon.
         </div>
+        <div class="flash warn" th:if="${so.customerStatus == 'AWAITING_DELIVERY' and !@paymentService.isFullyPaid(so)}">
+          One or more payment stages above are still unpaid. We can only send your parcel after every stage is paid.
+        </div>
         <div class="flash ok" th:if="${so.customerStatus == 'DELIVERED'}"
              th:text="'Delivered on ' + ${#temporals.format(ship.deliveredOn, 'dd MMM yyyy')} + '. If something is not right, please report a problem below.'">Delivered.</div>
         <ol th:replace="~{fragments :: deliveryTimeline(${so})}"></ol>
