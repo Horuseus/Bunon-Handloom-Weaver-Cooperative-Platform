@@ -1,5 +1,6 @@
 package com.bunon.service;
 
+import com.bunon.model.CountryCatalog;
 import com.bunon.model.Role;
 import com.bunon.model.User;
 import com.bunon.model.Weaver;
@@ -24,7 +25,13 @@ public class UserService {
 
     public User register(Role role, String name, String username, String email, String phone, String password,
                          String district, String specialization, String deliveryAddress) {
-        // Administrators are created by staff, never through the public form.
+        return register(role, name, username, email, phone, password, district, specialization,
+                deliveryAddress, CountryCatalog.DOMESTIC, null, null, "BDT");
+    }
+
+    public User register(Role role, String name, String username, String email, String phone, String password,
+                         String district, String specialization, String deliveryAddress,
+                         String country, String city, String postalCode, String preferredCurrency) {
         if (role == Role.ADMIN) {
             throw new IllegalArgumentException("Please choose an account type.");
         }
@@ -51,20 +58,27 @@ public class UserService {
         User user = new User(name.trim(), cleanEmail, phone, passwordEncoder.encode(password), role);
         user.setUsername(cleanUsername);
         if (role == Role.CUSTOMER) {
-            user.setDeliveryAddress(deliveryAddress);
+            applyCustomerLocation(user, deliveryAddress, country, city, postalCode, preferredCurrency);
         }
         user = userRepository.save(user);
 
-        if (isWeaverType) {      // weavers and cooperative members also get a weaver profile
+        if (isWeaverType) {
             weaverRepository.save(new Weaver(user.getName(), district.trim(),
                     specialization == null ? "" : specialization.trim(), "", user));
         }
         return user;
     }
 
-    /** Save the "My account" form. newPhoto is a file name, or null to keep the old picture. */
     public void updateProfile(String email, String name, String username, String phone, String district,
                               String shopAddress, String bio, String deliveryAddress, String newPhoto) {
+        updateProfile(email, name, username, phone, district, shopAddress, bio, deliveryAddress,
+                null, null, null, null, newPhoto);
+    }
+
+    public void updateProfile(String email, String name, String username, String phone, String district,
+                              String shopAddress, String bio, String deliveryAddress,
+                              String country, String city, String postalCode, String preferredCurrency,
+                              String newPhoto) {
         User user = userRepository.findByEmail(email).orElseThrow();
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Please enter your name.");
@@ -83,11 +97,10 @@ public class UserService {
             user.setProfileImage(newPhoto);
         }
         if (user.getRole() == Role.CUSTOMER) {
-            user.setDeliveryAddress(deliveryAddress);
+            applyCustomerLocation(user, deliveryAddress, country, city, postalCode, preferredCurrency);
         }
         userRepository.save(user);
 
-        // Weavers also have a weaver profile: this is where "shop location" lives.
         weaverRepository.findByUserEmail(email).ifPresent(weaver -> {
             weaver.setName(user.getName());
             if (district != null && !district.isBlank()) {
@@ -110,6 +123,21 @@ public class UserService {
         checkPassword(newPassword);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+    }
+
+    private void applyCustomerLocation(User user, String deliveryAddress, String country, String city,
+                                       String postalCode, String preferredCurrency) {
+        CountryCatalog.Destination dest = CountryCatalog.ofCountry(
+                (country == null || country.isBlank()) ? user.getEffectiveCountry() : country);
+        String chosenCurrency = (preferredCurrency == null || preferredCurrency.isBlank())
+                ? dest.defaultCurrency()
+                : CountryCatalog.ofCurrency(preferredCurrency).code();
+
+        user.setDeliveryAddress(deliveryAddress == null ? "" : deliveryAddress.trim());
+        user.setCountry(dest.name());
+        user.setCity(city == null ? "" : city.trim());
+        user.setPostalCode(postalCode == null ? "" : postalCode.trim());
+        user.setPreferredCurrency(chosenCurrency);
     }
 
     private void checkPassword(String password) {

@@ -1,6 +1,7 @@
 package com.bunon.controller;
 
 import com.bunon.model.Cart;
+import com.bunon.model.Fmt;
 import com.bunon.model.Role;
 import com.bunon.model.User;
 import com.bunon.repository.CartRepository;
@@ -11,12 +12,18 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
 /**
- * Runs before EVERY controller and adds the logged-in user to the model under the name "me".
- * That is how the header on every page can show your name and profile picture.
- * "me" is null when nobody is logged in.
+ * Adds common model attributes to every view: the logged-in user, cart badge count,
+ * delivery location for the topbar, and a currency formatter for domestic/international customers.
  */
 @ControllerAdvice
 public class GlobalModelAdvice {
+
+    public static final class MoneyFormatter {
+        public String money(double bdt, String currency) { return Fmt.money(bdt, currency); }
+        public String shortMoney(double bdt, String currency) { return Fmt.moneyShort(bdt, currency); }
+    }
+
+    private static final MoneyFormatter FORMATTER = new MoneyFormatter();
 
     private final UserRepository userRepository;
     private final CartRepository cartRepository;
@@ -34,7 +41,6 @@ public class GlobalModelAdvice {
         return userRepository.findByEmail(auth.getName()).orElse(null);
     }
 
-    /** Number of items in the customer's cart, shown next to "Cart" in the header. 0 for everyone else. */
     @ModelAttribute("cartCount")
     public int cartCount(Authentication auth) {
         User me = currentUser(auth);
@@ -42,5 +48,28 @@ public class GlobalModelAdvice {
             return 0;
         }
         return cartRepository.findByCustomerId(me.getId()).map(Cart::getItemCount).orElse(0);
+    }
+
+    @ModelAttribute("activeCurrency")
+    public String activeCurrency(Authentication auth) {
+        User me = currentUser(auth);
+        if (me != null && me.getRole() == Role.CUSTOMER) {
+            return me.getEffectiveCurrency();
+        }
+        return "BDT";
+    }
+
+    @ModelAttribute("deliveryLocation")
+    public String deliveryLocation(Authentication auth) {
+        User me = currentUser(auth);
+        if (me != null && me.getRole() == Role.CUSTOMER) {
+            return me.getEffectiveCountry() + " (" + me.getEffectiveCurrency() + ")";
+        }
+        return "Bangladesh & Worldwide";
+    }
+
+    @ModelAttribute("fmt")
+    public MoneyFormatter moneyFormatter() {
+        return FORMATTER;
     }
 }

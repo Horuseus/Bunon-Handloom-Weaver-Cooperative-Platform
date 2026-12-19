@@ -1,7 +1,6 @@
 package com.bunon.service;
 
 import com.bunon.model.Fmt;
-import com.bunon.model.GroupBuyRequest;
 import com.bunon.model.Material;
 import com.bunon.model.MaterialPrice;
 import com.bunon.model.Weaver;
@@ -13,23 +12,28 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * F13 - material prices, price trends and the "start a group buy" suggestion that feeds F11.
- * Problems are reported with IllegalArgumentException(message); controllers show the message.
+ * F13 - material prices, price trends, chart bars, and the "start a group buy" suggestion that feeds F11.
  */
 @Service
 public class PriceTrackerService {
 
-    public static final double DROP_PERCENT = 5.0;     // this far below the recent average counts as a drop
-    public static final int RECENT_DAYS = 30;          // ...if the new price was recorded within this many days
-    private static final int AVERAGE_OF = 5;           // the recent average uses up to 5 earlier prices
-    private static final double MAX_PRICE = 1_000_000;
+    public static final double DROP_PERCENT = 5.0;
+    public static final int RECENT_DAYS = 30;
+    public static final double MAX_PRICE = 1_000_000;
+    private static final int AVERAGE_OF = 5;
+    private static final int MAX_CHART_BARS = 12;
 
-    /** What the tracker knows about one material. */
+    public record Bar(String label, String value, int height, boolean latest) { }
+
     public record Trend(Material material, MaterialPrice latest, MaterialPrice previous, double average,
                         double lowest, double highest, double changePercent, boolean drop, int records) {
 
@@ -101,32 +105,57 @@ public class PriceTrackerService {
         return new Trend(material, latest, history.get(1), average, lowest, highest, change, drop, history.size());
     }
 
-    public List<Trend> trends() {
-        List<Trend> list = new ArrayList<>();
+    public Map<Long, Trend> trendsByMaterialId() {
+        Map<Long, Trend> map = new LinkedHashMap<>();
         for (Material material : materialRepository.findAllByOrderByNameAsc()) {
-            list.add(trendFor(material));
+            map.put(material.getId(), trendFor(material));
         }
-        return list;
+        return map;
+    }
+
+    public List<Trend> trends() {
+        return new ArrayList<>(trendsByMaterialId().values());
     }
 
     public boolean hasActiveGroupBuy(Long materialId) {
-        return requestRepository.existsByMaterialIdAndStatusAndDeadlineGreaterThanEqual(
-                materialId, GroupBuyRequest.OPEN, LocalDate.now());
+        return requestRepository.hasOpenGroupBuy(materialId);
     }
 
-    /** True when the price just dropped and nobody has an open group buy for this material yet. */
     public boolean suggestsGroupBuy(Trend trend) {
         return trend.drop() && !hasActiveGroupBuy(trend.material().getId());
     }
 
-    /** Materials whose price dropped recently (F13). */
     public List<Trend> drops() {
         return trends().stream().filter(Trend::drop).toList();
     }
 
-    /** The drops that have no open group buy yet: these are shown as suggestions on the group-buy page (F11). */
     public List<Trend> suggestions() {
         return drops().stream().filter(this::suggestsGroupBuy).toList();
+    }
+
+    public List<Trend> suggestionsFrom(Map<Long, Trend> trendsByMaterial) {
+        return trendsByMaterial.values().stream().filter(this::suggestsGroupBuy).toList();
+    }
+
+    public List<Bar> buildBars(List<MaterialPrice> history) {
+        if (history.isEmpty()) {
+            return List.of();
+        }
+        List<MaterialPrice> shown = new ArrayList<>(history.subList(0, Math.min(history.size(), MAX_CHART_BARS)));
+        Collections.reverse(shown);
+        double min = shown.stream().mapToDouble(MaterialPrice::getPricePerUnit).min().orElse(0);
+        double max = shown.stream().mapToDouble(MaterialPrice::getPricePerUnit).max().orElse(0);
+        DateTimeFormatter day = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH);
+
+        List<Bar> bars = new ArrayList<>();
+        for (int i = 0; i < shown.size(); i++) {
+            MaterialPrice p = shown.get(i);
+            int height = max == min ? 60 : (int) Math.round(25 + (p.getPricePerUnit() - min) / (max - min) * 75);
+            bars.add(new Bar(p.getRecordedOn().format(day),
+                    String.format(Locale.ROOT, "%.0f", p.getPricePerUnit()),
+                    height, i == shown.size() - 1));
+        }
+        return bars;
     }
 
     @Transactional
@@ -166,7 +195,6 @@ public class PriceTrackerService {
         return priceRepository.save(new MaterialPrice(material, pricePerUnit, cleanSupplier, day, by));
     }
 
-    /** Removes a price the member recorded themselves. Returns the material id so the page can reopen it. */
     @Transactional
     public Long deletePrice(Weaver by, Long priceId) {
         MaterialPrice price = priceRepository.findById(priceId)

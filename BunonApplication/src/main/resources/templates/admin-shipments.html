@@ -7,10 +7,9 @@
 <main class="container">
   <p class="eyebrow">Administrator</p>
   <h1 class="page-title">Deliveries</h1>
-  <p class="lead">Send finished orders with a courier, record the tracking number and watch for late parcels.</p>
+  <p class="lead">Send finished domestic and international orders with a courier, record tracking numbers, and watch for late parcels.</p>
   <div th:replace="~{fragments :: flash}"></div>
 
-  <!-- Delay alerts -->
   <div class="alert-list" th:unless="${#lists.isEmpty(alerts)}">
     <div th:each="a : ${alerts}" class="flash"
          th:classappend="${a.level() == 'LATE'} ? 'err' : (${a.level() == 'DUE_SOON'} ? 'warn' : 'ok')">
@@ -20,7 +19,6 @@
   </div>
   <p class="flash ok" th:if="${#lists.isEmpty(alerts)}">No late or risky parcels right now.</p>
 
-  <!-- Dispatch queue -->
   <section class="panel">
     <h3>Ready to dispatch</h3>
     <p th:if="${#lists.isEmpty(ready)}" class="muted">No finished orders are waiting for a courier.</p>
@@ -29,7 +27,10 @@
       <tr th:each="s : ${ready}" th:with="paid=${@paymentService.isFullyPaid(s)}">
         <td th:text="'#' + ${s.id} + ' ' + ${s.title}">#1 Saree</td>
         <td th:text="${s.weaver.name} + ', ' + ${s.weaver.district}">Weaver</td>
-        <td th:text="${s.order.deliveryAddress}">address</td>
+        <td>
+          <span th:text="${s.order.formattedDeliveryAddress}">address</span>
+          <span class="badge b-role" th:if="${s.order.international}">International</span>
+        </td>
         <td><span class="badge" th:text="${paid} ? 'Paid' : 'Waiting for customer'" th:classappend="${paid} ? 'b-stock' : 'b-out'">Paid</span></td>
         <td>
           <a th:if="${paid}" class="btn btn-small" th:href="@{/admin/shipments/dispatch/{id}(id=${s.id})}">Choose courier</a>
@@ -39,14 +40,15 @@
     </table>
   </section>
 
-  <!-- Courier record -->
   <section class="panel">
     <h3>Courier record on Bunon</h3>
     <p class="muted small">After 3 delivered parcels a courier's own on-time record replaces the starting estimate.</p>
     <table class="list">
-      <tr><th>Courier</th><th>Delivered</th><th>On time</th><th>On-time rate</th><th>Parcels on the way</th></tr>
+      <tr><th>Courier</th><th>Type</th><th>Delivered</th><th>On time</th><th>On-time rate</th><th>Parcels on the way</th></tr>
       <tr th:each="c : ${stats}">
         <td th:text="${c.courier().name}">Courier</td>
+        <td><span class="badge" th:classappend="${c.courier().international} ? 'b-role' : 'b-out'"
+                  th:text="${c.courier().international} ? 'International' : 'Domestic'">Domestic</span></td>
         <td th:text="${c.delivered()}">0</td>
         <td th:text="${c.onTime()}">0</td>
         <td th:text="${c.percent()} + '%' + (${c.delivered() lt 3} ? ' (estimate)' : '')">90%</td>
@@ -55,7 +57,6 @@
     </table>
   </section>
 
-  <!-- All parcels -->
   <section class="panel">
     <h3>All parcels</h3>
     <p th:if="${#lists.isEmpty(shipments)}" class="muted">No parcels yet.</p>

@@ -24,7 +24,7 @@
           <div class="muted small" th:if="${i.custom}">Custom order from an accepted quote</div>
         </td>
         <td th:text="${i.weaver.name}">Weaver</td>
-        <td th:text="'৳ ' + ${#numbers.formatDecimal(i.unitPrice, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
+        <td th:text="${fmt.money(i.unitPrice, activeCurrency)}">৳ 0.00</td>
         <td>
           <form th:unless="${i.custom}" method="post" class="row" th:action="@{/cart/items/{id}/quantity(id=${i.id})}">
             <div class="shrink"><input type="number" name="quantity" min="1" max="100" th:value="${i.quantity}" style="width:80px"></div>
@@ -32,7 +32,7 @@
           </form>
           <span th:if="${i.custom}" th:text="${i.quantity}">1</span>
         </td>
-        <td><b th:text="'৳ ' + ${#numbers.formatDecimal(i.lineTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td>
+        <td><b th:text="${fmt.money(i.lineTotal, activeCurrency)}">৳ 0.00</b></td>
         <td>
           <form method="post" th:action="@{/cart/items/{id}/remove(id=${i.id})}">
             <button class="btn btn-danger btn-small">Remove</button>
@@ -44,8 +44,8 @@
     <section class="panel" style="margin-top:24px">
       <div class="row">
         <div>
-          <p class="muted small">Items total (shipping is added at checkout)</p>
-          <div class="big-price" th:text="'৳ ' + ${#numbers.formatDecimal(cart.total, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</div>
+          <p class="muted small">Items total (domestic or international shipping is calculated at checkout)</p>
+          <div class="big-price" th:text="${fmt.money(cart.total, activeCurrency)}">৳ 0.00</div>
         </div>
         <div class="shrink"><a class="btn" th:href="@{/checkout}">Proceed to checkout</a></div>
       </div>

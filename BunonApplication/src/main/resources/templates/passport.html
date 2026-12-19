@@ -17,7 +17,6 @@
               th:text="${valid} ? '✔ History verified: no entry has been changed' : '⚠ History was changed. Do not trust this passport.'">verified</span>
       </p>
 
-      <!-- Craft seal: shown only when an administrator has awarded one -->
       <div class="seal" th:if="${seal != null}">
         <span class="seal-icon">✔</span>
         <div>
@@ -29,17 +28,17 @@
 
       <table class="kv">
         <tr><th>Weaver</th><td th:text="${product.weaver.name}">Name</td></tr>
-        <tr><th>Price</th><td th:text="'৳ ' + ${#numbers.formatDecimal(product.price, 1, 'COMMA', 0, 'POINT')}">৳ 0</td></tr>
+        <tr><th>Price</th><td th:text="${fmt.shortMoney(product.price, activeCurrency)}">৳ 0</td></tr>
         <tr><th>Availability</th><td th:text="${product.availabilityLabel}">In stock</td></tr>
         <tr><th>Shop location</th>
-            <td><span th:text="${product.weaver.district}">District</span><span th:if="${not #strings.isEmpty(product.weaver.shopAddress)}" th:text="', ' + ${product.weaver.shopAddress}"></span></td></tr>
+          <td><span th:text="${product.weaver.district}">District</span><span th:if="${not #strings.isEmpty(product.weaver.shopAddress)}" th:text="', ' + ${product.weaver.shopAddress}"></span></td></tr>
         <tr><th>Loom</th><td th:text="${product.loom?.loomType} ?: '-'">Loom</td></tr>
         <tr><th>Material</th><td th:text="${product.material}">Material</td></tr>
         <tr><th>Weave</th><td th:text="${product.weaveType}">Weave</td></tr>
         <tr><th>Design</th><td th:text="${product.design?.title} ?: '-'">Design</td></tr>
         <tr><th>Finish date</th>
-            <td th:if="${finishedOn != null}" th:text="${#temporals.format(finishedOn, 'dd MMM yyyy')}">date</td>
-            <td th:if="${finishedOn == null}" th:text="${product.expectedDate != null} ? 'Expected ' + ${#temporals.format(product.expectedDate, 'dd MMM yyyy')} : 'Not finished yet'">date</td></tr>
+          <td th:if="${finishedOn != null}" th:text="${#temporals.format(finishedOn, 'dd MMM yyyy')}">date</td>
+          <td th:if="${finishedOn == null}" th:text="${product.expectedDate != null} ? 'Expected ' + ${#temporals.format(product.expectedDate, 'dd MMM yyyy')} : 'Not finished yet'">date</td></tr>
       </table>
 
       <form sec:authorize="hasRole('CUSTOMER')" th:if="${product.preorder or product.stockQty > 0}" class="row no-print"

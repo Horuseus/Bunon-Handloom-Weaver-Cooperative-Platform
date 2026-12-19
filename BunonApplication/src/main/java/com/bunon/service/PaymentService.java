@@ -28,10 +28,6 @@ public class PaymentService {
         this.userRepository = userRepository;
     }
 
-    /**
-     * Called right after sub.createMilestones() during checkout (or on-demand for older orders).
-     * Splits the SubOrder total (items + shipping) into 4 equal installments.
-     */
     @Transactional
     public void createPlanForSubOrder(SubOrder sub) {
         List<Milestone> milestones = sub.getMilestones();
@@ -39,28 +35,24 @@ public class PaymentService {
             return;
         }
 
-        double totalToPay = Fmt.round2(sub.getSubtotal() + sub.getShippingFee());
+        double totalToPay = Fmt.round2(sub.getSubtotal() + sub.getShippingFee() + sub.getCustomsFee());
         int count = milestones.size();
         double baseAmount = Fmt.round2(totalToPay / count);
         double allocated = 0.0;
 
         for (int i = 0; i < count; i++) {
             Milestone m = milestones.get(i);
-            // Avoid duplicates if already created
             if (installmentRepository.findByMilestoneId(m.getId()).isPresent()) {
                 continue;
             }
 
-            // Put any rounding remainder on the final stage so the 4 parts sum up to the exact total
             double partAmount = (i == count - 1)
                     ? Fmt.round2(totalToPay - allocated)
                     : baseAmount;
             allocated = Fmt.round2(allocated + partAmount);
 
-            // Stage 1 starts as DUE so the customer can fund it immediately; stages 2-4 are UPCOMING
             String initialStatus = (i == 0) ? PaymentInstallment.DUE : PaymentInstallment.UPCOMING;
 
-            // If this is a historical/seeded order where the milestone is already COMPLETED, mark it RELEASED
             if (Milestone.COMPLETED.equals(m.getStatus())) {
                 PaymentInstallment doneInst = new PaymentInstallment(m, partAmount, PaymentInstallment.RELEASED);
                 doneInst.release();
@@ -71,9 +63,6 @@ public class PaymentService {
         }
     }
 
-    /**
-     * Loads all installments for a SubOrder (and auto-generates them if an older seeded order didn't have them yet).
-     */
     @Transactional
     public List<PaymentInstallment> getInstallmentsForSubOrder(SubOrder sub) {
         List<PaymentInstallment> list = installmentRepository
@@ -85,10 +74,6 @@ public class PaymentService {
         return list;
     }
 
-    /**
-     * Customer action: Pays a DUE installment so the platform holds it in escrow.
-     * If the weaver already finished that stage before payment, it is released immediately.
-     */
     @Transactional
     public Long payInstallment(Long installmentId, String customerEmail) {
         User customer = userRepository.findByEmail(customerEmail).orElseThrow();
@@ -107,7 +92,6 @@ public class PaymentService {
             throw new IllegalArgumentException("Please pay the earlier production stage first.");
         }
 
-        // If the milestone was already completed by the weaver, release directly; otherwise hold in escrow
         if (Milestone.COMPLETED.equals(inst.getMilestone().getStatus())) {
             inst.release();
         } else {
@@ -117,10 +101,6 @@ public class PaymentService {
         return order.getId();
     }
 
-    /**
-     * Weaver hook (called by MilestoneService when a stage is marked COMPLETED):
-     * Releases any HELD installment for that milestone and marks the next stage's installment as DUE.
-     */
     @Transactional
     public void onMilestoneCompleted(Milestone completedMilestone) {
         SubOrder sub = completedMilestone.getSubOrder();
@@ -129,12 +109,10 @@ public class PaymentService {
         for (int i = 0; i < plan.size(); i++) {
             PaymentInstallment current = plan.get(i);
             if (current.getMilestone().getId().equals(completedMilestone.getId())) {
-                // Release held funds to the weaver
                 if (PaymentInstallment.HELD.equals(current.getStatus())) {
                     current.release();
                     installmentRepository.save(current);
                 }
-                // Unlock the next stage's installment for the customer to pay
                 if (i + 1 < plan.size()) {
                     PaymentInstallment next = plan.get(i + 1);
                     if (PaymentInstallment.UPCOMING.equals(next.getStatus())) {
@@ -147,7 +125,6 @@ public class PaymentService {
         }
     }
 
-        /** F18 */
     @Transactional
     public boolean isFullyPaid(SubOrder sub) {
         for (PaymentInstallment inst : getInstallmentsForSubOrder(sub)) {
@@ -158,7 +135,6 @@ public class PaymentService {
         return true;
     }
 
-    // --- Helper totals used by Thymeleaf templates ---
     public double sumByStatus(List<PaymentInstallment> list, String status) {
         double sum = 0.0;
         for (PaymentInstallment inst : list) {

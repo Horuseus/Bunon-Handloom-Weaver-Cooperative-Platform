@@ -6,13 +6,12 @@
 
 <main class="container">
 
-  <!-- Banners and category cards are for shoppers. A weaver sees only their own shop. -->
   <div th:unless="${myShopOnly}">
     <section class="hero">
       <a class="hero-card hero-primary" th:href="@{/shop}">
         <span class="hero-mark">বুনন</span>
         <h1>New<br>Arrivals</h1>
-        <p>Fresh from the loom</p>
+        <p>Fresh from the loom · Domestic &amp; Worldwide</p>
         <span class="pill">DIRECT FROM WEAVERS</span>
       </a>
       <a class="hero-card hero-accent" th:href="@{/shop}">
@@ -43,7 +42,7 @@
         <div class="body">
           <a th:href="@{/passport/{id}(id=${p.id})}"><b th:text="${p.title}">Jamdani Saree</b></a>
           <div class="muted" th:text="${p.category} + ' · ' + ${p.weaveType}">Saree · Jamdani</div>
-          <div class="price" th:text="'৳ ' + ${#numbers.formatDecimal(p.price, 1, 'COMMA', 0, 'POINT')}">৳ 8,500</div>
+          <div class="price" th:text="${fmt.shortMoney(p.price, activeCurrency)}">৳ 8,500</div>
           <span class="badge" th:classappend="${p.preorder} ? 'b-pre' : (${p.stockQty > 0} ? 'b-stock' : 'b-out')"
                 th:text="${p.availabilityLabel}">In stock</span>
           <span class="muted small" th:if="${p.preorder and p.expectedDate != null}"

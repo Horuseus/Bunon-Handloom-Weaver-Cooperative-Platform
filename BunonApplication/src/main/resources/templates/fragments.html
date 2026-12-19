@@ -1,11 +1,5 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<!--
-  Shared pieces used by every page, so we write them only once.
-  A page includes one with:  <div th:replace="~{fragments :: header}"></div>
-  sec:authorize="..." means "only show this to people who match" (e.g. only customers).
-  ${me} = the logged-in user (null when nobody is logged in). It is added to every page by GlobalModelAdvice.
--->
 <head th:fragment="head(title)">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +16,7 @@
       <span>English ▾</span>
       <span>✉ support@bunon.com.bd</span>
       <span class="spacer"></span>
-      <span>🚚 Deliver to: Bangladesh ▾</span>
+      <span th:text="'🚚 Deliver to: ' + (${deliveryLocation} ?: 'Bangladesh & Worldwide')">🚚 Deliver to: Bangladesh &amp; Worldwide</span>
       <span>Store Locations</span>
     </div>
   </div>
@@ -30,7 +24,6 @@
   <nav class="mainnav">
     <a class="logo" th:href="@{/}"><span class="logo-bn">বুনন</span><small>BUNON</small></a>
 
-    <!-- The menu is different for each kind of visitor. Weaver tools are NOT here: they live in the weaver's own sidebar. -->
     <ul class="menu">
       <th:block sec:authorize="isAnonymous()">
         <li><a th:href="@{/}">Home</a></li>
@@ -83,7 +76,6 @@
       </th:block>
     </ul>
 
-    <!-- Login / sign up at the top for visitors; picture + name + log out once logged in -->
     <div class="account">
       <div sec:authorize="isAnonymous()" class="account-links">
         <a class="link" th:href="@{/login}">Log in</a>
@@ -94,20 +86,17 @@
           <span th:replace="~{fragments :: avatar(${me}, 'sm')}"></span>
           <span th:text="${me != null} ? ${me.name} : 'My account'">My account</span>
         </a>
-        <!-- Logging out must be a POST form (a safety rule of Spring Security) -->
         <form th:action="@{/logout}" method="post" class="inline"><button class="btn btn-small btn-ghost">Log out</button></form>
       </div>
     </div>
   </nav>
 </header>
 
-<!-- Round profile picture, or the first letter of the name when there is no picture. -->
 <span th:fragment="avatar(u, size)" class="avatar" th:classappend="${size}">
   <img th:if="${u != null and u.profileImage != null}" th:src="@{'/uploads/' + ${u.profileImage}}" alt="">
   <span th:if="${u != null and u.profileImage == null}" th:text="${#strings.substring(u.name, 0, 1)}">A</span>
 </span>
 
-<!-- The weaver's own menu (left side of every weaver page). All weaver tools live here. -->
 <aside th:fragment="weaverSidebar(active)" class="side">
   <div class="side-user">
     <span th:replace="~{fragments :: avatar(${me}, 'lg')}"></span>
@@ -119,13 +108,13 @@
     <a th:href="@{/shop}" th:classappend="${active == 'shop'} ? 'active'">🛍 My Shop</a>
     <span class="side-label">Orders</span>
     <a th:href="@{/quote-requests}" th:classappend="${active == 'quotes'} ? 'active'">✉ Quote Requests</a>
-    <a th:href="@{/weaver/orders}" th:classappend="${active == 'orders'} ? 'active'">🧾 Orders & Progress</a>
+    <a th:href="@{/weaver/orders}" th:classappend="${active == 'orders'} ? 'active'">🧾 Orders &amp; Progress</a>
     <span class="side-label">Weaving tools</span>
     <a th:href="@{/looms}" th:classappend="${active == 'looms'} ? 'active'">🧵 Looms</a>
     <a th:href="@{/yield}" th:classappend="${active == 'yield'} ? 'active'">📊 Yield Estimator</a>
     <a th:href="@{/designs}" th:classappend="${active == 'designs'} ? 'active'">🎨 Designs</a>
     <a th:href="@{/price}" th:classappend="${active == 'price'} ? 'active'">💰 Pricing</a>
-    <a th:href="@{/availability}" th:classappend="${active == 'availability'} ? 'active'">📦 Stock & Pre-orders</a>
+    <a th:href="@{/availability}" th:classappend="${active == 'availability'} ? 'active'">📦 Stock &amp; Pre-orders</a>
     <a th:href="@{/passport}" th:classappend="${active == 'passport'} ? 'active'">🔖 QR Passports</a>
     <span class="side-label">Finance</span>
     <a th:href="@{/loans}" th:classappend="${active == 'loans'} ? 'active'">💳 Micro-loans</a>
@@ -141,13 +130,11 @@
   </nav>
 </aside>
 
-<!-- Green "saved" and red "problem" messages shown after a form is submitted -->
 <div th:fragment="flash" class="flash-area">
   <div th:if="${message}" class="flash ok" th:text="${message}">Saved.</div>
   <div th:if="${error}" class="flash err" th:text="${error}">Something went wrong.</div>
 </div>
 
-<!-- NEW (F16): status banner for weavers; hidden once verified -->
 <div th:fragment="verifyBanner(status)" th:if="${status != 'VERIFIED'}" class="flash"
      th:classappend="${status == 'PENDING'} ? 'ok' : 'err'">
   <span th:if="${status == 'PENDING'}">Your NID is waiting for administrator review.</span>
@@ -157,7 +144,6 @@
   <a class="link-strong" th:href="@{/verification}">Open verification page</a>
 </div>
 
-<!-- A row of big picture-style category cards (Womenswear / Menswear) -->
 <section th:fragment="tiles(heading, cats)">
   <div class="section-head">
     <h2 th:text="${heading}">Womenswear</h2>
@@ -173,8 +159,6 @@
   </div>
 </section>
 
-
-<!-- F18: Delivery timeline -->
 <ol th:fragment="deliveryTimeline(so)" class="progress-steps">
   <li th:classappend="${so.deliveryStep > 1} ? 'done' : (${so.deliveryStep == 1} ? 'doing' : '')">
     <b>1. Packed, waiting for courier</b>
@@ -194,7 +178,7 @@
 
 <footer th:fragment="footer" class="site-footer">
   <div class="container">
-    <b>বুনন Bunon</b> · Handloom, direct from the weaver. No mohajan in between.
+    <b>বুনন Bunon</b> · Handloom, direct from the weaver. Shipping across Bangladesh and worldwide.
   </div>
 </footer>
 

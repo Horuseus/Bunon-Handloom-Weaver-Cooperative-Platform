@@ -8,11 +8,10 @@
   <div class="auth auth-wide">
     <section class="auth-card">
       <h1>Create your account</h1>
-      <p class="lead">Choose who you are. Administrator accounts are created by Bunon staff.</p>
+      <p class="lead">Choose who you are. Customers in Bangladesh and abroad can shop directly from weavers.</p>
       <div th:replace="~{fragments :: flash}"></div>
 
       <form method="post" enctype="multipart/form-data" th:action="@{/signup}">
-        <!-- Three big radio cards. The page script below shows the right extra fields for the chosen one. -->
         <div class="roles">
           <label class="role-card">
             <input type="radio" name="role" value="WEAVER" th:checked="${role == 'WEAVER'}">
@@ -24,13 +23,13 @@
           </label>
           <label class="role-card">
             <input type="radio" name="role" value="CUSTOMER" th:checked="${role == 'CUSTOMER'}">
-            <b>🛍 Customer</b><span>Buy, order custom pieces, verify products.</span>
+            <b>🛍 Customer</b><span>Buy from Bangladesh or abroad, order custom pieces, verify products.</span>
           </label>
         </div>
 
         <div class="row">
           <div><label for="name">Full name</label><input id="name" name="name" th:value="${name}" required></div>
-          <div><label for="phone">Phone</label><input id="phone" name="phone" th:value="${phone}" placeholder="01XXXXXXXXX"></div>
+          <div><label for="phone">Phone (include country code if abroad)</label><input id="phone" name="phone" th:value="${phone}" placeholder="e.g. 017... or +44..."></div>
         </div>
         <div class="row">
           <div><label for="username">Username</label><input id="username" name="username" th:value="${username}" pattern="[a-z0-9_]{3,20}" title="3 to 20 characters: small letters, numbers or underscore" placeholder="e.g. rahima_tangail" required></div>
@@ -47,7 +46,6 @@
           <div><label for="specialization">What do you weave?</label><input id="specialization" name="specialization" th:value="${specialization}" placeholder="e.g. Jamdani, khadi"></div>
         </div>
 
-        <!-- NEW (F16): NID details, only for weavers and cooperative members -->
         <div id="nidFields" class="row">
           <div><label for="nidNumber">NID number</label>
             <input id="nidNumber" name="nidNumber" th:value="${nidNumber}" pattern="[0-9]{10}|[0-9]{13}|[0-9]{17}" title="10, 13 or 17 digits" placeholder="e.g. 1990123456789"></div>
@@ -56,8 +54,29 @@
         </div>
 
         <div id="customerFields" hidden>
-          <label for="deliveryAddress">Delivery address</label>
-          <input id="deliveryAddress" name="deliveryAddress" th:value="${deliveryAddress}">
+          <div class="row">
+            <div>
+              <label for="country">Country</label>
+              <select id="country" name="country">
+                <option th:each="c : ${countries}" th:value="${c}" th:text="${c}"
+                        th:selected="${c == (country ?: 'Bangladesh')}">Bangladesh</option>
+              </select>
+            </div>
+            <div>
+              <label for="preferredCurrency">Display currency</label>
+              <select id="preferredCurrency" name="preferredCurrency">
+                <option th:each="cur : ${currencies}" th:value="${cur}" th:text="${cur}"
+                        th:selected="${cur == (preferredCurrency ?: 'BDT')}">BDT</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div><label for="city">City / District</label><input id="city" name="city" th:value="${city}" placeholder="e.g. Dhaka, London, New York"></div>
+            <div><label for="postalCode">Postal / ZIP code</label><input id="postalCode" name="postalCode" th:value="${postalCode}" placeholder="e.g. 1209 or SW1A 1AA"></div>
+          </div>
+          <label for="deliveryAddress">Street / Delivery address</label>
+          <input id="deliveryAddress" name="deliveryAddress" th:value="${deliveryAddress}" placeholder="House, road, apartment">
+          <p class="muted small">International orders are consolidated at our Dhaka export hub and shipped worldwide. Prices are settled in BDT with indicative foreign currency estimates.</p>
         </div>
 
         <p><button class="btn btn-block">Create account</button></p>
@@ -68,7 +87,6 @@
 </main>
 
 <script>
-  // Show "district / what do you weave / NID" for weavers, "delivery address" for customers.
   var radios = document.querySelectorAll('input[name="role"]');
   var weaverBox = document.getElementById('weaverFields');
   var customerBox = document.getElementById('customerFields');
@@ -76,17 +94,28 @@
   var nidBox = document.getElementById('nidFields');
   var nidNumber = document.getElementById('nidNumber');
   var nidImage = document.getElementById('nidImage');
+  var countrySel = document.getElementById('country');
+  var currSel = document.getElementById('preferredCurrency');
+
+  var defaultCurr = {
+    'Bangladesh': 'BDT', 'India': 'INR', 'United Kingdom': 'GBP',
+    'Germany': 'EUR', 'France': 'EUR', 'Australia': 'AUD'
+  };
 
   function refresh() {
     var role = document.querySelector('input[name="role"]:checked').value;
     var isCustomer = role === 'CUSTOMER';
     weaverBox.hidden = isCustomer;
     customerBox.hidden = !isCustomer;
-    district.required = !isCustomer;        // weavers must give a district
+    district.required = !isCustomer;
     nidBox.hidden = isCustomer;
-    nidNumber.required = !isCustomer;       // weavers must give their NID and a photo
+    nidNumber.required = !isCustomer;
     nidImage.required = !isCustomer;
   }
+
+  countrySel.addEventListener('change', function () {
+    currSel.value = defaultCurr[countrySel.value] || 'USD';
+  });
   radios.forEach(function (r) { r.addEventListener('change', refresh); });
   refresh();
 </script>

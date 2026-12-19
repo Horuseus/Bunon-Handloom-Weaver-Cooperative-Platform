@@ -1,6 +1,7 @@
 package com.bunon.controller;
 
 import com.bunon.model.Cart;
+import com.bunon.model.CountryCatalog;
 import com.bunon.model.Order;
 import com.bunon.model.User;
 import com.bunon.repository.UserRepository;
@@ -13,9 +14,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
 
-/**
- * F10: Handles web requests for the shopping cart and multi-weaver checkout.
- */
+/** F10: Shopping cart and multi-weaver checkout (domestic and international customers). */
 @Controller
 public class CheckoutController {
 
@@ -31,97 +30,104 @@ public class CheckoutController {
         this.userRepository = userRepository;
     }
 
-    // Page 1: Show the customer's shopping cart
     @GetMapping("/cart")
     public String viewCart(Principal principal, Model model) {
-        String email = principal.getName();
-        Cart cart = cartService.cartFor(email);
+        Cart cart = cartService.cartFor(principal.getName());
         model.addAttribute("cart", cart);
         return "cart";
     }
 
-    // Action: Add a product to the cart
     @PostMapping("/cart/add")
     public String addToCart(@RequestParam Long productId,
                             @RequestParam(defaultValue = "1") int quantity,
                             Principal principal,
-                            RedirectAttributes redirectAttributes) {
-        String email = principal.getName();
+                            RedirectAttributes ra) {
         try {
-            cartService.addProduct(email, productId, quantity);
-            redirectAttributes.addFlashAttribute("msg", "Item added to your cart.");
+            cartService.addProduct(principal.getName(), productId, quantity);
+            ra.addFlashAttribute("message", "Item added to your cart.");
         } catch (IllegalArgumentException e) {
-            redirectAttributes.addFlashAttribute("err", e.getMessage());
+            ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/cart";
     }
 
-    // Action: Change the quantity of an item in the cart (matches cart.html)
     @PostMapping("/cart/items/{id}/quantity")
     public String updateCartItem(@PathVariable("id") Long itemId,
                                  @RequestParam int quantity,
                                  Principal principal,
-                                 RedirectAttributes redirectAttributes) {
-        String email = principal.getName();
+                                 RedirectAttributes ra) {
         try {
-            cartService.setQuantity(email, itemId, quantity);
-            redirectAttributes.addFlashAttribute("msg", "Quantity updated.");
+            cartService.setQuantity(principal.getName(), itemId, quantity);
+            ra.addFlashAttribute("message", "Quantity updated.");
         } catch (IllegalArgumentException e) {
-            redirectAttributes.addFlashAttribute("err", e.getMessage());
+            ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/cart";
     }
 
-    // Action: Remove an item from the cart (matches cart.html)
     @PostMapping("/cart/items/{id}/remove")
     public String removeCartItem(@PathVariable("id") Long itemId,
                                  Principal principal,
-                                 RedirectAttributes redirectAttributes) {
-        String email = principal.getName();
+                                 RedirectAttributes ra) {
         try {
-            cartService.remove(email, itemId);
-            redirectAttributes.addFlashAttribute("msg", "Item removed from your cart.");
+            cartService.remove(principal.getName(), itemId);
+            ra.addFlashAttribute("message", "Item removed from your cart.");
         } catch (IllegalArgumentException e) {
-            redirectAttributes.addFlashAttribute("err", e.getMessage());
+            ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/cart";
     }
 
-    // Page 2: Show the checkout page with the per-weaver split preview
     @GetMapping("/checkout")
-    public String checkoutPage(Principal principal, Model model, RedirectAttributes redirectAttributes) {
+    public String checkoutPage(@RequestParam(required = false) String country,
+                               @RequestParam(required = false) String currency,
+                               Principal principal, Model model, RedirectAttributes ra) {
         String email = principal.getName();
         User user = userRepository.findByEmail(email).orElseThrow();
         Cart cart = cartService.cartFor(email);
 
         if (cart.isEmpty()) {
-            redirectAttributes.addFlashAttribute("err", "Your cart is empty.");
+            ra.addFlashAttribute("error", "Your cart is empty.");
             return "redirect:/cart";
         }
 
-        CheckoutService.Summary summary = checkoutService.preview(cart);
+        String selectedCountry = (country == null || country.isBlank()) ? user.getEffectiveCountry() : country;
+        String selectedCurrency = (currency == null || currency.isBlank())
+                ? (country == null ? user.getEffectiveCurrency() : CountryCatalog.ofCountry(selectedCountry).defaultCurrency())
+                : currency;
+
+        CheckoutService.Summary summary = checkoutService.preview(cart, selectedCountry, selectedCurrency);
 
         model.addAttribute("cart", cart);
         model.addAttribute("summary", summary);
         model.addAttribute("user", user);
+        model.addAttribute("address", user.getDeliveryAddress());
+        model.addAttribute("country", summary.country());
+        model.addAttribute("city", user.getCity());
+        model.addAttribute("postalCode", user.getPostalCode());
+        model.addAttribute("currency", summary.currency());
+        model.addAttribute("countries", CountryCatalog.countryNames());
+        model.addAttribute("currencies", CountryCatalog.currencyCodes());
         model.addAttribute("commissionPercent", 5);
         return "checkout";
     }
 
-    // Action: Place the order (creates Order + SubOrders + Milestones)
     @PostMapping("/checkout")
     public String placeOrder(@RequestParam String address,
+                             @RequestParam(required = false, defaultValue = "Bangladesh") String country,
+                             @RequestParam(required = false) String city,
+                             @RequestParam(required = false) String postalCode,
+                             @RequestParam(required = false, defaultValue = "BDT") String currency,
                              @RequestParam(required = false) String note,
                              Principal principal,
-                             RedirectAttributes redirectAttributes) {
-        String email = principal.getName();
+                             RedirectAttributes ra) {
         try {
-            Order order = checkoutService.placeOrder(email, address, note);
-            redirectAttributes.addFlashAttribute("msg", "Order #" + order.getId() + " placed successfully!");
+            Order order = checkoutService.placeOrder(principal.getName(), address, country, city, postalCode, currency, note);
+            ra.addFlashAttribute("message", "Order #" + order.getId() + " placed successfully!");
             return "redirect:/orders/" + order.getId();
         } catch (IllegalArgumentException e) {
-            redirectAttributes.addFlashAttribute("err", e.getMessage());
-            return "redirect:/checkout";
+            ra.addFlashAttribute("error", e.getMessage());
+            return "redirect:/checkout?country=" + country + "&currency=" + currency;
         }
     }
 }

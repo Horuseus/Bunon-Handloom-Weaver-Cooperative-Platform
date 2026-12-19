@@ -7,7 +7,7 @@
 <div class="dash dash-customer">
   <section class="cust-hero weave">
     <div class="container">
-      <p class="eyebrow light">Welcome back</p>
+      <p class="eyebrow light" th:text="${user.international} ? 'International client · ' + ${user.effectiveCountry} : 'Welcome back'">Welcome back</p>
       <h1 th:text="'Hello, ' + ${user.name}">Hello</h1>
       <p>Find something woven by hand, made by the weaver who wove it.</p>
       <div class="l-actions">
@@ -30,15 +30,16 @@
         <div class="body">
           <b th:text="${p.title}">Product</b>
           <div class="muted small" th:text="'by ' + ${p.weaver.name}">by Weaver</div>
-          <div class="price" th:text="'৳ ' + ${#numbers.formatDecimal(p.price, 1, 'COMMA', 0, 'POINT')}">৳ 0</div>
+          <div class="price" th:text="${fmt.shortMoney(p.price, activeCurrency)}">৳ 0</div>
         </div>
       </a>
     </div>
 
     <div class="grid-2 cust-grid">
       <section class="panel">
-        <h3>Delivery address</h3>
-        <p th:text="${user.deliveryAddress} ?: 'Not set yet'">address</p>
+        <h3>Delivery address &amp; currency</h3>
+        <p th:text="${not #strings.isEmpty(user.fullDeliveryAddress)} ? ${user.fullDeliveryAddress} : 'Not set yet'">address</p>
+        <p class="muted small" th:text="'Display currency: ' + ${user.effectiveCurrency}">BDT</p>
         <a class="btn btn-outline btn-small" th:href="@{/account}">Change in my account</a>
       </section>
       <section class="panel">

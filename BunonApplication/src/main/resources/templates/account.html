@@ -30,7 +30,6 @@
         <div><label>Email (used to log in)</label><input th:value="${user.email}" disabled></div>
       </div>
 
-      <!-- Only weavers and cooperative members have a shop location -->
       <div th:if="${weaver != null}">
         <div class="row">
           <div><label for="district">Shop district</label><input id="district" name="district" th:value="${weaver.district}" required></div>
@@ -40,9 +39,28 @@
         <textarea id="bio" name="bio" rows="3" th:text="${weaver.bio}"></textarea>
       </div>
 
-      <!-- Only customers have a delivery address -->
       <div th:if="${user.role.name() == 'CUSTOMER'}">
-        <label for="deliveryAddress">Delivery address</label>
+        <div class="row">
+          <div>
+            <label for="country">Country</label>
+            <select id="country" name="country">
+              <option th:each="c : ${countries}" th:value="${c}" th:text="${c}"
+                      th:selected="${c == user.effectiveCountry}">Bangladesh</option>
+            </select>
+          </div>
+          <div>
+            <label for="preferredCurrency">Display currency</label>
+            <select id="preferredCurrency" name="preferredCurrency">
+              <option th:each="cur : ${currencies}" th:value="${cur}" th:text="${cur}"
+                      th:selected="${cur == user.effectiveCurrency}">BDT</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div><label for="city">City / District</label><input id="city" name="city" th:value="${user.city}"></div>
+          <div><label for="postalCode">Postal / ZIP code</label><input id="postalCode" name="postalCode" th:value="${user.postalCode}"></div>
+        </div>
+        <label for="deliveryAddress">Street / Delivery address</label>
         <input id="deliveryAddress" name="deliveryAddress" th:value="${user.deliveryAddress}">
       </div>
 

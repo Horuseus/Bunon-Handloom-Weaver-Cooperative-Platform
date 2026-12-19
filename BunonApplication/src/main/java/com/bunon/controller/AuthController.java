@@ -1,5 +1,6 @@
 package com.bunon.controller;
 
+import com.bunon.model.CountryCatalog;
 import com.bunon.model.Role;
 import com.bunon.model.User;
 import com.bunon.model.Weaver;
@@ -14,17 +15,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/**
- * Login and sign-up pages.
- * Logging in itself is handled by Spring Security (see SecurityConfig): it checks the email and password
- * and then sends the user to /dashboard. We only need to show the page.
- */
+/** Login and sign-up pages for weavers, cooperative members, and domestic/international customers. */
 @Controller
 public class AuthController {
 
     private final UserService userService;
-    private final VerificationService verificationService;     // NEW (F16)
-    private final WeaverRepository weaverRepository;           // NEW (F16)
+    private final VerificationService verificationService;
+    private final WeaverRepository weaverRepository;
 
     public AuthController(UserService userService, VerificationService verificationService,
                           WeaverRepository weaverRepository) {
@@ -38,10 +35,12 @@ public class AuthController {
         return "login";
     }
 
-    // "?role=CUSTOMER" in the address pre-selects that account type
     @GetMapping("/signup")
     public String signupPage(@RequestParam(defaultValue = "WEAVER") String role, Model model) {
         model.addAttribute("role", role);
+        model.addAttribute("country", CountryCatalog.DOMESTIC);
+        model.addAttribute("preferredCurrency", "BDT");
+        addCatalogs(model);
         return "signup";
     }
 
@@ -53,8 +52,12 @@ public class AuthController {
                          @RequestParam(required = false) String district,
                          @RequestParam(required = false) String specialization,
                          @RequestParam(required = false) String deliveryAddress,
-                         @RequestParam(required = false) String nidNumber,              // NEW (F16)
-                         @RequestParam(required = false) MultipartFile nidImage,        // NEW (F16)
+                         @RequestParam(required = false, defaultValue = "Bangladesh") String country,
+                         @RequestParam(required = false) String city,
+                         @RequestParam(required = false) String postalCode,
+                         @RequestParam(required = false) String preferredCurrency,
+                         @RequestParam(required = false) String nidNumber,
+                         @RequestParam(required = false) MultipartFile nidImage,
                          Model model, RedirectAttributes ra) {
         try {
             if (!password.equals(confirmPassword)) {
@@ -63,10 +66,11 @@ public class AuthController {
             Role chosen = Role.valueOf(role);
             boolean isWeaverType = chosen == Role.WEAVER || chosen == Role.COOPERATIVE_MEMBER;
             if (isWeaverType) {
-                verificationService.validateSubmission(nidNumber, nidImage);   // check BEFORE creating the account
+                verificationService.validateSubmission(nidNumber, nidImage);
             }
 
-            User user = userService.register(chosen, name, username, email, phone, password, district, specialization, deliveryAddress);
+            User user = userService.register(chosen, name, username, email, phone, password, district,
+                    specialization, deliveryAddress, country, city, postalCode, preferredCurrency);
 
             if (isWeaverType) {
                 Weaver weaver = weaverRepository.findByUserEmail(user.getEmail()).orElseThrow();
@@ -77,7 +81,6 @@ public class AuthController {
                     : "Account created. Please log in.");
             return "redirect:/login";
         } catch (IllegalArgumentException e) {
-            // Show the form again with a message, keeping what the person typed (but not the passwords)
             model.addAttribute("error", e.getMessage());
             model.addAttribute("role", role);
             model.addAttribute("name", name);
@@ -87,8 +90,18 @@ public class AuthController {
             model.addAttribute("district", district);
             model.addAttribute("specialization", specialization);
             model.addAttribute("deliveryAddress", deliveryAddress);
+            model.addAttribute("country", country);
+            model.addAttribute("city", city);
+            model.addAttribute("postalCode", postalCode);
+            model.addAttribute("preferredCurrency", preferredCurrency);
             model.addAttribute("nidNumber", nidNumber);
+            addCatalogs(model);
             return "signup";
         }
+    }
+
+    private void addCatalogs(Model model) {
+        model.addAttribute("countries", CountryCatalog.countryNames());
+        model.addAttribute("currencies", CountryCatalog.currencyCodes());
     }
 }

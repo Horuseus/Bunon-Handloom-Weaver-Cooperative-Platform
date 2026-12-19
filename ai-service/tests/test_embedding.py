@@ -120,3 +120,16 @@ def test_analyse_rejects_bad_input(embedder):
         analyse(png(motif(7)), '{"a": 1}', embedder)
     with pytest.raises(ValueError):
         analyse(b"junk", "[]", embedder)
+
+
+def test_health_requires_admin():
+    from fastapi.testclient import TestClient
+    import main as ai_main
+
+    client = TestClient(ai_main.app)
+    assert client.get("/health").status_code == 401
+    assert client.get("/health", headers={"X-Admin-Key": "wrong-key"}).status_code == 401
+
+    ok = client.get("/health", headers={"X-Admin-Key": ai_main.ADMIN_KEY})
+    assert ok.status_code == 200
+    assert ok.json()["status"] == "ok"

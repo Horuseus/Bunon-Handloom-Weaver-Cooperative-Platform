@@ -6,7 +6,10 @@
 
 <main class="container narrow">
   <p><a class="link-strong" th:href="@{/admin/shipments}">← Back to deliveries</a></p>
-  <h1 class="page-title" th:text="'Dispatch order #' + ${sub.id}">Dispatch order</h1>
+  <h1 class="page-title">
+    <span th:text="'Dispatch order #' + ${sub.id}">Dispatch order</span>
+    <span class="badge b-role" th:if="${advice.international()}">International export</span>
+  </h1>
   <p class="lead" th:text="${sub.title}">Title</p>
   <div th:replace="~{fragments :: flash}"></div>
 
@@ -14,7 +17,7 @@
     <h3>Route</h3>
     <table class="kv">
       <tr><th>From (weaver)</th><td th:text="${sub.weaver.name} + ', ' + ${sub.weaver.district}">Weaver</td></tr>
-      <tr><th>To (customer)</th><td th:text="${sub.order.deliveryAddress}">address</td></tr>
+      <tr><th>To (customer)</th><td th:text="${sub.order.formattedDeliveryAddress}">address</td></tr>
       <tr><th>Customer</th><td th:text="${sub.order.customer.name} + ' · ' + ${sub.order.customer.phone}">customer</td></tr>
     </table>
     <p class="muted small" th:if="${advice.destination() == null}">
@@ -24,7 +27,7 @@
        th:text="'Detected route: ' + ${advice.origin() != null ? advice.origin() : 'unknown'} + ' → ' + ${advice.destination()}">route</p>
   </section>
 
-  <h2>Recommended couriers</h2>
+  <h2 th:text="${advice.international()} ? 'Recommended international couriers' : 'Recommended domestic couriers'">Recommended couriers</h2>
   <p class="muted small">Score out of 100: coverage (30) + on-time record (40) + speed (15) + price (15).</p>
 
   <section class="panel" th:each="r, st : ${advice.options()}" th:classappend="${st.first} ? 'rec-best'">
@@ -48,7 +51,7 @@
         <div>
           <label th:for="'t' + ${r.courier().id}">Tracking number</label>
           <input th:id="'t' + ${r.courier().id}" name="trackingNumber" minlength="5" maxlength="30" pattern="[A-Za-z0-9-]{5,30}"
-                 placeholder="e.g. SB-204518" required>
+                 th:placeholder="${advice.international()} ? 'e.g. DHL-8842109' : 'e.g. SB-204518'" required>
         </div>
         <div>
           <label th:for="'d' + ${r.courier().id}">Dispatch date</label>

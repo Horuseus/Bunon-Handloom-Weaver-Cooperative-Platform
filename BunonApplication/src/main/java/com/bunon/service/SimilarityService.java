@@ -30,15 +30,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/** F2 - Design look-alike detection using the external similarity service with a built-in multi-crop hash fallback. */
 @Service
 public class SimilarityService {
 
     public static final int HASH_THRESHOLD_PERCENT = 84;
-    public static final int LEGACY_HASH_THRESHOLD_PERCENT = 90;
-    public static final String HASH_METHOD = "picture check";
-    public static final String AI_METHOD = "AI similarity";
     private static final String DHASH_PREFIX = "dh2:";
     private static final Logger log = LoggerFactory.getLogger(SimilarityService.class);
+
+    public record SimilarDesign(Design design, double percent) { }
 
     public record Fingerprint(String hash, String flippedHash, String embedding, String model, Map<Long, Double> aiScores) {
         public Fingerprint(String hash, String flippedHash) {
@@ -52,20 +52,13 @@ public class SimilarityService {
 
     public record HealthResponse(String status, String model) { }
 
-    public record AiStatus(boolean enabled, boolean online, String model) {
-        public String getLabel() {
-            if (!enabled) {
-                return "AI similarity is switched off. Using the picture check.";
-            }
-            return online ? "AI similarity is on (" + model + ")."
-                    : "AI service not reachable. Using the picture check.";
-        }
-    }
+    public record AiStatus(boolean enabled, boolean online, String model) { }
 
     private final DesignRepository designRepository;
     private final FileStorageService storage;
     private final boolean enabled;
     private final double aiThreshold;
+    private final String adminKey;
     private final RestClient analyseClient;
     private final RestClient healthClient;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -74,11 +67,13 @@ public class SimilarityService {
                              FileStorageService storage,
                              @Value("${bunon.similarity.enabled:true}") boolean enabled,
                              @Value("${bunon.similarity.url:http://localhost:8000}") String url,
-                             @Value("${bunon.similarity.threshold:80}") double aiThreshold) {
+                             @Value("${bunon.similarity.threshold:80}") double aiThreshold,
+                             @Value("${bunon.similarity.admin-key:bunon-admin-health-key}") String adminKey) {
         this.designRepository = designRepository;
         this.storage = storage;
         this.enabled = enabled;
         this.aiThreshold = aiThreshold;
+        this.adminKey = adminKey;
         String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         this.analyseClient = client(base, 2000, 20000);
         this.healthClient = client(base, 1000, 1500);
@@ -101,11 +96,12 @@ public class SimilarityService {
             return new Fingerprint(hash, flippedHash);
         }
         try {
+            List<Design> existing = designRepository.findAll();
             AiStatus current = status();
             if (current.online() && current.model() != null) {
-                backfillEmbeddings(current.model());
+                backfillEmbeddings(existing, current.model());
             }
-            AnalyseResponse response = askAiService(bytes, candidatesJson());
+            AnalyseResponse response = askAiService(bytes, candidatesJson(existing));
             if (response == null || response.model() == null || response.embedding() == null
                     || !response.embedding().isArray() || response.embedding().isEmpty()) {
                 return new Fingerprint(hash, flippedHash);
@@ -121,7 +117,7 @@ public class SimilarityService {
             return new Fingerprint(hash, flippedHash, mapper.writeValueAsString(response.embedding()),
                     response.model(), scores);
         } catch (Exception e) {
-            log.warn("AI similarity service not used, falling back to the picture check: {}", e.getMessage());
+            log.warn("Similarity service unavailable, using built-in check: {}", e.getMessage());
             return new Fingerprint(hash, flippedHash);
         }
     }
@@ -129,19 +125,17 @@ public class SimilarityService {
     public List<SimilarDesign> findSimilar(Fingerprint mine) {
         List<SimilarDesign> matches = new ArrayList<>();
         for (Design design : designRepository.findAll()) {
-            upgradeLegacyHashIfPossible(design);
-            SimilarDesign best = null;
+            double best = 0;
             Double ai = mine.aiScores().get(design.getId());
             if (ai != null && ai >= aiThreshold) {
-                best = new SimilarDesign(design, ai, AI_METHOD);
+                best = ai;
             }
             double hashScore = compareHash(mine.hash(), mine.flippedHash(), design.getFingerprint());
-            int cutoff = isMultiCropHash(design.getFingerprint()) ? HASH_THRESHOLD_PERCENT : LEGACY_HASH_THRESHOLD_PERCENT;
-            if (hashScore >= cutoff && (best == null || hashScore > best.percent())) {
-                best = new SimilarDesign(design, hashScore, HASH_METHOD);
+            if (hashScore >= HASH_THRESHOLD_PERCENT && hashScore > best) {
+                best = hashScore;
             }
-            if (best != null) {
-                matches.add(best);
+            if (best > 0) {
+                matches.add(new SimilarDesign(design, best));
             }
         }
         matches.sort(Comparator.comparingDouble(SimilarDesign::percent).reversed());
@@ -153,18 +147,21 @@ public class SimilarityService {
             return new AiStatus(false, false, null);
         }
         try {
-            HealthResponse health = healthClient.get().uri("/health").retrieve().body(HealthResponse.class);
+            HealthResponse health = healthClient.get().uri("/health")
+                    .header("X-Admin-Key", adminKey)
+                    .retrieve()
+                    .body(HealthResponse.class);
             if (health != null && "ok".equals(health.status())) {
                 return new AiStatus(true, true, health.model());
             }
         } catch (Exception e) {
-            log.debug("AI service health check failed: {}", e.getMessage());
+            log.debug("Similarity service health check failed: {}", e.getMessage());
         }
         return new AiStatus(true, false, null);
     }
 
-    private void backfillEmbeddings(String activeModel) {
-        for (Design design : designRepository.findAll()) {
+    private void backfillEmbeddings(List<Design> designs, String activeModel) {
+        for (Design design : designs) {
             if (activeModel.equals(design.getEmbeddingModel()) && design.getEmbedding() != null) {
                 continue;
             }
@@ -192,21 +189,6 @@ public class SimilarityService {
         }
     }
 
-    private void upgradeLegacyHashIfPossible(Design design) {
-        if (isMultiCropHash(design.getFingerprint()) || design.getMotifImage() == null) {
-            return;
-        }
-        try {
-            Path path = storage.publicPath(design.getMotifImage());
-            if (Files.isRegularFile(path)) {
-                BufferedImage img = readImage(Files.readAllBytes(path));
-                design.setFingerprint(makeMultiCropDHash(img));
-                designRepository.save(design);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
     private AnalyseResponse askAiService(byte[] bytes, String candidatesJson) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("image", new ByteArrayResource(bytes) {
@@ -223,9 +205,9 @@ public class SimilarityService {
                 .body(AnalyseResponse.class);
     }
 
-    private String candidatesJson() throws IOException {
+    private String candidatesJson(List<Design> designs) throws IOException {
         List<Map<String, Object>> candidates = new ArrayList<>();
-        for (Design design : designRepository.findAll()) {
+        for (Design design : designs) {
             if (design.getEmbedding() == null || design.getEmbeddingModel() == null) {
                 continue;
             }
@@ -299,28 +281,25 @@ public class SimilarityService {
     }
 
     private double compareHash(String mine, String mineFlipped, String existing) {
-        if (mine == null || existing == null) {
+        if (!isMultiCropHash(mine) || !isMultiCropHash(existing)) {
             return 0;
         }
-        if (isMultiCropHash(mine) && isMultiCropHash(existing)) {
-            String[] q = mine.substring(DHASH_PREFIX.length()).split(",");
-            String[] c = existing.substring(DHASH_PREFIX.length()).split(",");
-            double best = 0;
-            for (String candView : c) {
-                best = Math.max(best, dhashPercent(q[0], candView));
-                if (mineFlipped != null) {
-                    best = Math.max(best, dhashPercent(mineFlipped, candView));
-                }
+        String[] q = mine.substring(DHASH_PREFIX.length()).split(",");
+        String[] c = existing.substring(DHASH_PREFIX.length()).split(",");
+        double best = 0;
+        for (String candView : c) {
+            best = Math.max(best, dhashPercent(q[0], candView));
+            if (mineFlipped != null) {
+                best = Math.max(best, dhashPercent(mineFlipped, candView));
             }
-            for (String queryView : q) {
-                best = Math.max(best, dhashPercent(queryView, c[0]));
-            }
-            if (q.length > 1 && c.length > 1) {
-                best = Math.max(best, dhashPercent(q[1], c[1]));
-            }
-            return best;
         }
-        return legacyHashPercent(mine, existing);
+        for (String queryView : q) {
+            best = Math.max(best, dhashPercent(queryView, c[0]));
+        }
+        if (q.length > 1 && c.length > 1) {
+            best = Math.max(best, dhashPercent(q[1], c[1]));
+        }
+        return best;
     }
 
     private double dhashPercent(String hexA, String hexB) {
@@ -329,20 +308,6 @@ public class SimilarityService {
         }
         long a = Long.parseUnsignedLong(hexA, 16);
         long b = Long.parseUnsignedLong(hexB, 16);
-        int different = Long.bitCount(a ^ b);
-        return 100.0 * (64 - different) / 64.0;
-    }
-
-    private double legacyHashPercent(String a, String b) {
-        if (a.length() != b.length()) {
-            return 0;
-        }
-        int different = 0;
-        for (int i = 0; i < a.length(); i++) {
-            if (a.charAt(i) != b.charAt(i)) {
-                different++;
-            }
-        }
-        return 100.0 * (a.length() - different) / a.length();
+        return 100.0 * (64 - Long.bitCount(a ^ b)) / 64.0;
     }
 }

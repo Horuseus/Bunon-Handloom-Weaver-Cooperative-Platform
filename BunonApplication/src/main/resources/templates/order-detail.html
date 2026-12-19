@@ -6,26 +6,29 @@
 
 <main class="container">
   <p><a class="link-strong" th:href="@{/orders}">← Back to my orders</a></p>
-  <h1 class="page-title" th:text="'Order #' + ${order.id}">Order</h1>
+  <h1 class="page-title">
+    <span th:text="'Order #' + ${order.id}">Order</span>
+    <span class="badge b-role" th:if="${order.international}">International export</span>
+  </h1>
   <div th:replace="~{fragments :: flash}"></div>
 
   <section class="panel">
     <table class="kv">
       <tr><th>Placed</th><td th:text="${#temporals.format(order.placedOn, 'dd MMM yyyy HH:mm')}">date</td></tr>
-      <tr><th>Delivery address</th><td th:text="${order.deliveryAddress}">address</td></tr>
+      <tr><th>Delivery address</th><td th:text="${order.formattedDeliveryAddress}">address</td></tr>
       <tr th:if="${not #strings.isEmpty(order.note)}"><th>Your note</th><td th:text="${order.note}">note</td></tr>
-      <tr><th>Items</th><td th:text="'৳ ' + ${#numbers.formatDecimal(order.itemsTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
-      <tr><th>Shipping</th><td th:text="'৳ ' + ${#numbers.formatDecimal(order.shippingTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
-      <tr><th>Total</th><td><b th:text="'৳ ' + ${#numbers.formatDecimal(order.grandTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td></tr>
+      <tr><th>Items</th><td th:text="${fmt.money(order.itemsTotal, order.currency)}">৳ 0.00</td></tr>
+      <tr><th>Shipping</th><td th:text="${fmt.money(order.shippingTotal, order.currency)}">৳ 0.00</td></tr>
+      <tr th:if="${order.customsFee > 0}"><th>Export &amp; customs</th><td th:text="${fmt.money(order.customsFee, order.currency)}">৳ 450.00</td></tr>
+      <tr><th>Total</th><td><b th:text="${order.formattedGrandTotal}">৳ 0.00</b></td></tr>
     </table>
-    <p><a class="btn btn-outline btn-small" th:href="@{/orders/{id}/payments(id=${order.id})}">View full staged payment plan & escrow</a></p>
+    <p><a class="btn btn-outline btn-small" th:href="@{/orders/{id}/payments(id=${order.id})}">View full staged payment plan &amp; escrow</a></p>
   </section>
 
   <section class="panel" th:each="so : ${order.subOrders}">
     <div class="request-head">
       <b th:text="'Order #' + ${so.id} + ' · ' + ${so.title}">Order</b>
-      <span class="badge" th:text="${so.customerStatusLabel}" 
-            th:classappend="${so.customerStatusClass}">Status</span>
+      <span class="badge" th:text="${so.customerStatusLabel}" th:classappend="${so.customerStatusClass}">Status</span>
     </div>
     <p class="muted small" th:text="'Woven by ' + ${so.weaver.name} + ', ' + ${so.weaver.district}">Weaver</p>
 
@@ -33,14 +36,14 @@
       <li th:each="i : ${so.items}">
         <span th:text="${i.title} + ' × ' + ${i.quantity}">Item × 1</span>
         <span class="badge b-role" th:if="${i.custom}">Custom</span>
-        <span class="muted" th:text="'৳ ' + ${#numbers.formatDecimal(i.lineTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</span>
+        <span class="muted" th:text="${fmt.money(i.lineTotal, order.currency)}">৳ 0.00</span>
       </li>
     </ul>
-    <p class="muted small" th:text="'Subtotal ৳ ' + ${#numbers.formatDecimal(so.subtotal, 1, 'COMMA', 2, 'POINT')} + ' · Shipping ৳ ' + ${#numbers.formatDecimal(so.shippingFee, 1, 'COMMA', 2, 'POINT')}">totals</p>
+    <p class="muted small"
+       th:text="'Subtotal ' + ${fmt.money(so.subtotal, order.currency)} + ' · Shipping ' + ${fmt.money(so.shippingFee, order.currency)} + (${so.customsFee > 0} ? ' · Export ' + ${fmt.money(so.customsFee, order.currency)} : '')">totals</p>
 
-    <!-- F9: Preload installments for this SubOrder so each stage shows its escrow status and Pay button -->
     <div th:with="plan=${@paymentService.getInstallmentsForSubOrder(so)}">
-      <h3>Production progress & staged payments</h3>
+      <h3>Production progress &amp; staged payments</h3>
       <div class="bar"><span class="seg s-mat" th:style="'width:' + ${so.progressPercent} + '%'"></span></div>
       <ol class="progress-steps">
         <li th:each="m, iter : ${so.milestones}"
@@ -51,10 +54,9 @@
           <span class="muted small" th:if="${m.note != null}" th:text="${m.note}">note</span>
           <span class="muted small" th:if="${m.updatedOn != null}" th:text="${#temporals.format(m.updatedOn, 'dd MMM yyyy')}">date</span>
 
-          <!-- F9: Matching payment installment for this milestone -->
           <th:block th:if="${iter.index < #lists.size(plan)}" th:with="inst=${plan[iter.index]}">
             <span class="muted small"
-                  th:text="' · ৳ ' + ${#numbers.formatDecimal(inst.amount, 1, 'COMMA', 2, 'POINT')} + ' (' + ${inst.statusLabel} + ')'"> · ৳ 0.00 (Payment due)</span>
+                  th:text="' · ' + ${fmt.money(inst.amount, order.currency)} + ' (' + ${inst.statusLabel} + ')'"> · ৳ 0.00</span>
             <form th:if="${inst.status == 'DUE'}" method="post" class="inline"
                   th:action="@{/payments/{id}/pay(id=${inst.id})}">
               <input type="hidden" name="redirectTo" value="order">
@@ -65,14 +67,14 @@
       </ol>
     </div>
 
-    <!-- F18: delivery tracking. Waiting for delivery, dispatched, in transit, delivered (set by the administrator) -->
     <div th:with="ship=${so.shipment}">
       <h3>Delivery</h3>
       <p class="muted small" th:if="${so.deliveryStep == 0}">Delivery starts once all production stages are finished.</p>
 
       <th:block th:if="${so.deliveryStep > 0}">
         <div class="flash ok" th:if="${so.customerStatus == 'AWAITING_DELIVERY'}">
-          All production stages are finished. Your order is packed and waiting for delivery. We will hand it to a courier soon.
+          All production stages are finished. Your order is packed and waiting for delivery.
+          <span th:if="${order.international}"> It will be dispatched via an international export courier from our Dhaka hub.</span>
         </div>
         <div class="flash warn" th:if="${so.customerStatus == 'AWAITING_DELIVERY' and !@paymentService.isFullyPaid(so)}">
           One or more payment stages above are still unpaid. We can only send your parcel after every stage is paid.

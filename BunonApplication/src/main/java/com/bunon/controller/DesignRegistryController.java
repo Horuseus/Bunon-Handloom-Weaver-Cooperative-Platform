@@ -6,16 +6,15 @@ import com.bunon.repository.DesignRepository;
 import com.bunon.repository.ProductRepository;
 import com.bunon.service.CurrentWeaverService;
 import com.bunon.service.FileStorageService;
-import com.bunon.service.SimilarDesign;
 import com.bunon.service.SimilarityService;
 import com.bunon.service.SimilarityService.Fingerprint;
+import com.bunon.service.SimilarityService.SimilarDesign;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -25,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/** F2 - Design & Motif Registry (weavers and cooperative members). */
 @Controller
 public class DesignRegistryController {
 
@@ -50,12 +50,6 @@ public class DesignRegistryController {
         return "designs";
     }
 
-    @GetMapping("/health")
-    @ResponseBody
-    public SimilarityService.AiStatus health() {
-        return similarityService.status();
-    }
-
     @PostMapping("/designs/check")
     public String check(@RequestParam MultipartFile image, Model model) {
         try {
@@ -79,14 +73,12 @@ public class DesignRegistryController {
                 SimilarDesign top = matches.get(0);
                 ra.addFlashAttribute("error", "Not registered: this looks " + Math.round(top.percent())
                         + "% like \"" + top.design().getTitle() + "\" by " + top.design().getWeaver().getName()
-                        + ", registered on " + top.design().getRegisteredOn().toLocalDate()
-                        + " (measured by the " + top.method() + ").");
+                        + ", registered on " + top.design().getRegisteredOn().toLocalDate() + ".");
             } else {
                 String fileName = storage.save(image);
                 Design design = new Design(title, fileName, fingerprint.hash(), fingerprint.embedding(),
                         fingerprint.model(), LocalDateTime.now(), currentWeaver.get());
                 designRepository.save(design);
-
                 ra.addFlashAttribute("message", "Design registered and date-stamped.");
             }
         } catch (IOException e) {
@@ -103,31 +95,29 @@ public class DesignRegistryController {
         List<Product> linkedProducts = productRepository.findByDesignId(id);
         for (Product product : linkedProducts) {
             product.setDesign(null);
-            productRepository.save(product);
         }
+        productRepository.saveAll(linkedProducts);
 
         String motifFile = design.getMotifImage();
         designRepository.delete(design);
         storage.delete(motifFile);
 
-        if (linkedProducts.isEmpty()) {
-            ra.addFlashAttribute("message", "Design removed.");
-        } else {
-            ra.addFlashAttribute("message", "Design removed and unlinked from "
-                    + linkedProducts.size() + " product(s).");
-        }
+        ra.addFlashAttribute("message", linkedProducts.isEmpty()
+                ? "Design removed."
+                : "Design removed and unlinked from " + linkedProducts.size() + " product(s).");
         return "redirect:/designs";
     }
 
     private void fillPage(Model model) {
         List<Design> designs = designRepository.findAllByOrderByRegisteredOnDesc();
         Map<Long, Integer> productCounts = new HashMap<>();
-        for (Design design : designs) {
-            productCounts.put(design.getId(), productRepository.findByDesignId(design.getId()).size());
+        for (Product product : productRepository.findAll()) {
+            if (product.getDesign() != null) {
+                productCounts.merge(product.getDesign().getId(), 1, Integer::sum);
+            }
         }
         model.addAttribute("designs", designs);
         model.addAttribute("productCounts", productCounts);
         model.addAttribute("currentWeaverId", currentWeaver.get().getId());
-        model.addAttribute("aiStatus", similarityService.status());
     }
 }

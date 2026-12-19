@@ -14,9 +14,10 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** F14 - Cooperative Revenue Sharing Ledger (cooperative members only, see SecurityConfig). */
 @Controller
@@ -25,7 +26,6 @@ public class LedgerController {
     public static final List<String> CATEGORY_HINTS = List.of("Product sales", "Bulk order", "Raw materials",
             "Group buy payment", "Transport", "Workshop rent", "Equipment", "Wages", "Membership fee", "Other");
 
-    /** One line of the entries table, with whether this member may remove it. */
     public record EntryRow(LedgerEntry entry, boolean canDelete) { }
 
     private final LedgerService ledgerService;
@@ -44,16 +44,21 @@ public class LedgerController {
     @GetMapping("/ledger")
     public String page(Model model) {
         Weaver member = currentWeaver.get();
-        List<EntryRow> rows = new ArrayList<>();
-        for (LedgerEntry entry : entryRepository.findAllByOrderByEntryDateDescIdDesc()) {
-            rows.add(new EntryRow(entry, !entry.isSettled() && entry.getRecordedBy().getId().equals(member.getId())));
-        }
-        model.addAttribute("summary", ledgerService.summary());
-        model.addAttribute("stakes", ledgerService.stakes());
-        model.addAttribute("members", ledgerService.members());
+        List<Weaver> members = ledgerService.members();
+        List<LedgerEntry> entries = entryRepository.findAllByOrderByEntryDateDescIdDesc();
+        List<RevenueDistribution> distributions = distributionRepository.findAllByOrderByCreatedOnDescIdDesc();
+        Map<Long, BigDecimal> receivedByMember = ledgerService.receivedByMember(distributions);
+
+        List<EntryRow> rows = entries.stream()
+                .map(e -> new EntryRow(e, !e.isSettled() && e.getRecordedBy().getId().equals(member.getId())))
+                .toList();
+
+        model.addAttribute("summary", ledgerService.summary(entries, distributions));
+        model.addAttribute("stakes", ledgerService.stakes(members, entries, distributions));
+        model.addAttribute("members", members);
         model.addAttribute("rows", rows);
-        model.addAttribute("distributions", distributionRepository.findAllByOrderByCreatedOnDescIdDesc());
-        model.addAttribute("myReceivedLabel", Fmt.taka(ledgerService.receivedBy(member)));
+        model.addAttribute("distributions", distributions);
+        model.addAttribute("myReceivedLabel", Fmt.taka(receivedByMember.getOrDefault(member.getId(), BigDecimal.ZERO)));
         model.addAttribute("member", member);
         model.addAttribute("typeLabels", LedgerEntry.TYPE_LABELS);
         model.addAttribute("methodLabels", RevenueDistribution.METHOD_LABELS);

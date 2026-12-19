@@ -10,7 +10,9 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.bunon.model.CountryCatalog;
 import com.bunon.model.Courier;
+import com.bunon.model.Order;
 import com.bunon.model.Shipment;
 import com.bunon.model.SubOrder;
 import com.bunon.model.User;
@@ -20,19 +22,14 @@ import com.bunon.repository.SubOrderRepository;
 import com.bunon.repository.UserRepository;
 
 /**
- * F18 - Smart Courier Recommendation & Delay Alerts.
- * Everything here is rule based (no AI): couriers are scored on coverage, on-time record, speed and price,
- * and late parcels are found by comparing today's date with the expected delivery date.
- * Problems are reported with IllegalArgumentException (the controller shows the message).
+ * F18 - Smart Courier Recommendation & Delay Alerts (supports both domestic Bangladesh couriers
+ * and international export couriers for overseas customers).
  */
 @Service
 public class ShipmentService {
 
-    /** A courier needs at least this many finished Bunon deliveries before its own record replaces the baseline. */
     public static final int MIN_HISTORY = 3;
-    /** A courier already carrying this many parcels is treated as congested. */
     public static final int BUSY_LIMIT = 5;
-    /** Extra Taka and days when the courier does not serve the delivery district. */
     public static final double OUT_OF_AREA_FEE = 40.0;
     public static final int OUT_OF_AREA_DAYS = 2;
 
@@ -46,24 +43,17 @@ public class ShipmentService {
             "Panchagarh", "Patuakhali", "Pirojpur", "Rajbari", "Rajshahi", "Rangamati", "Rangpur", "Satkhira",
             "Shariatpur", "Sherpur", "Sirajganj", "Sunamganj", "Sylhet", "Tangail", "Thakurgaon");
 
-    /** Old English spellings people still type in addresses. */
     private static final Map<String, String> ALIASES = Map.of(
             "Chittagong", "Chattogram", "Comilla", "Cumilla", "Barisal", "Barishal",
             "Bogra", "Bogura", "Jessore", "Jashore", "Coxs Bazar", "Cox's Bazar");
 
-    // ---- result types shown on the pages ----
-
-    /** One courier with its score and the reasons behind it. */
     public record Recommendation(Courier courier, int score, double fee, int expectedDays, int onTimePercent,
                                  int historyCount, boolean usesHistory, String risk, String reason) { }
 
-    /** The route and the ranked couriers (best first). */
-    public record Advice(String origin, String destination, List<Recommendation> options) { }
+    public record Advice(String origin, String destination, boolean international, List<Recommendation> options) { }
 
-    /** A message for the alert box at the top of the deliveries page. */
     public record Alert(Shipment shipment, String level, String text) { }
 
-    /** How one courier has performed on Bunon parcels so far. */
     public record CourierStat(Courier courier, int delivered, int onTime, int percent, long active) { }
 
     private final ShipmentRepository shipmentRepository;
@@ -73,22 +63,19 @@ public class ShipmentService {
     private final PaymentService paymentService;
 
     public ShipmentService(ShipmentRepository shipmentRepository, CourierRepository courierRepository,
-                           SubOrderRepository subOrderRepository, UserRepository userRepository,PaymentService paymentService) {
+                           SubOrderRepository subOrderRepository, UserRepository userRepository,
+                           PaymentService paymentService) {
         this.shipmentRepository = shipmentRepository;
         this.courierRepository = courierRepository;
         this.subOrderRepository = subOrderRepository;
         this.userRepository = userRepository;
-         this.paymentService = paymentService;
+        this.paymentService = paymentService;
     }
 
-    /** The parcel for an order, or null if it has not been dispatched yet (used by the customer's order page). */
     public Shipment find(Long subOrderId) {
         return shipmentRepository.findBySubOrderId(subOrderId).orElse(null);
     }
 
-    // ---------------- Queues ----------------
-
-    /** Finished customer orders that have no parcel yet: the dispatch queue. */
     public List<SubOrder> readyToDispatch() {
         List<SubOrder> ready = new ArrayList<>();
         for (SubOrder sub : subOrderRepository.findByStatusAndOrderIsNotNull(SubOrder.COMPLETED)) {
@@ -100,7 +87,6 @@ public class ShipmentService {
         return ready;
     }
 
-    /** Delay alerts for parcels that have not arrived yet, most urgent first. */
     public List<Alert> alerts() {
         LocalDate today = LocalDate.now();
         List<Alert> late = new ArrayList<>();
@@ -143,23 +129,31 @@ public class ShipmentService {
         return stats;
     }
 
-    // ---------------- Courier recommendation ----------------
-
-    /** Ranks every active courier for this order. The best courier comes first. */
     public Advice recommend(SubOrder sub) {
+        Order order = sub.getOrder();
+        boolean intl = order != null && order.isInternational();
         String origin = sub.getWeaver() == null ? null : districtIn(sub.getWeaver().getDistrict());
-        String destination = sub.getOrder() == null ? null : districtIn(sub.getOrder().getDeliveryAddress());
-        boolean sameDistrict = origin != null && origin.equalsIgnoreCase(destination);
+        String country = order == null ? CountryCatalog.DOMESTIC : order.getDeliveryCountry();
+        String destination;
+        if (intl) {
+            String city = order.getDeliveryCity();
+            destination = (city != null && !city.isBlank()) ? city + ", " + country : country;
+        } else {
+            destination = order == null ? null : districtIn(order.getDeliveryAddress());
+        }
+        boolean sameDistrict = !intl && origin != null && origin.equalsIgnoreCase(destination);
 
-        List<Courier> couriers = courierRepository.findByActiveTrueOrderByNameAsc();
-        List<double[]> numbers = new ArrayList<>();   // per courier: fee, days, onTime, historyCount, busy, originOk, destOk
+        List<Courier> couriers = courierRepository.findByActiveTrueOrderByNameAsc().stream()
+                .filter(c -> c.isInternational() == intl)
+                .toList();
+
+        List<double[]> numbers = new ArrayList<>();
         double minFee = Double.MAX_VALUE;
         double minDays = Double.MAX_VALUE;
 
         for (Courier c : couriers) {
-            // A district we could not read from the address is not held against the courier.
-            boolean originOk = origin == null || c.coversDistrict(origin);
-            boolean destOk = destination == null || c.coversDistrict(destination);
+            boolean originOk = intl || origin == null || c.coversDistrict(origin);
+            boolean destOk = intl ? c.coversDestination(country, null) : (destination == null || c.coversDistrict(destination));
             double fee = c.getBaseFee() + (destOk ? 0 : OUT_OF_AREA_FEE);
             double days = c.getStandardDays();
             if (sameDistrict) {
@@ -189,13 +183,11 @@ public class ShipmentService {
             long busy = (long) n[4];
             boolean originOk = n[5] == 1, destOk = n[6] == 1;
 
-            // Score out of 100: coverage 30 + on-time record 40 + speed 15 + price 15
             double score = (originOk ? 15 : 0) + (destOk ? 15 : 0)
                     + 0.40 * onTime
                     + 15.0 * minDays / days
                     + 15.0 * minFee / fee;
 
-            // Delay risk
             String risk = Shipment.LOW;
             List<String> why = new ArrayList<>();
             if (!destOk) {
@@ -217,16 +209,18 @@ public class ShipmentService {
                 risk = higher(risk, Shipment.MEDIUM);
                 why.add("already carrying " + busy + " Bunon parcels");
             }
-            String reason = why.isEmpty() ? "Serves this route and has a good on-time record." : String.join("; ", why) + ".";
+            String defaultReason = intl
+                    ? "Handles international export from Dhaka hub with a strong on-time record."
+                    : "Serves this route and has a good on-time record.";
+            String reason = why.isEmpty() ? defaultReason : String.join("; ", why) + ".";
 
             options.add(new Recommendation(c, (int) Math.round(score), fee, (int) days, (int) onTime,
                     history, history >= MIN_HISTORY, risk, reason));
         }
         options.sort(Comparator.comparingInt(Recommendation::score).reversed());
-        return new Advice(origin, destination, options);
+        return new Advice(intl ? "Dhaka Export Hub (" + (origin != null ? origin : "BD") + ")" : origin,
+                destination, intl, options);
     }
-
-    // ---------------- Dispatch and tracking ----------------
 
     @Transactional
     public Shipment dispatch(Long subOrderId, Long courierId, String trackingNumber, LocalDate dispatchedOn,
@@ -250,6 +244,12 @@ public class ShipmentService {
         if (!courier.isActive()) {
             throw new IllegalArgumentException("That courier is not available.");
         }
+        boolean intl = sub.getOrder().isInternational();
+        if (courier.isInternational() != intl) {
+            throw new IllegalArgumentException(intl
+                    ? "Please choose an international export courier for an overseas order."
+                    : "Please choose a domestic courier for a Bangladesh delivery.");
+        }
         String tracking = trackingNumber == null ? "" : trackingNumber.trim().toUpperCase();
         if (!tracking.matches("[A-Z0-9-]{5,30}")) {
             throw new IllegalArgumentException("The tracking number must be 5 to 30 letters, numbers or dashes.");
@@ -270,7 +270,7 @@ public class ShipmentService {
                 .filter(r -> r.courier().getId().equals(courierId)).findFirst().orElseThrow();
         User admin = userRepository.findByEmail(adminEmail).orElseThrow();
         Shipment saved = shipmentRepository.save(new Shipment(sub, courier, tracking, sent,
-            sent.plusDays(chosen.expectedDays()), chosen.risk(), chosen.reason(), admin));
+                sent.plusDays(chosen.expectedDays()), chosen.risk(), chosen.reason(), admin));
 
         sub.setShipment(saved);
         return saved;
@@ -305,9 +305,6 @@ public class ShipmentService {
         shipmentRepository.save(shipment);
     }
 
-    // ---------------- Helpers ----------------
-
-    /** Finds a district name inside free text such as "House 12, Road 4, Dhanmondi, Dhaka". Null if none is found. */
     static String districtIn(String text) {
         if (text == null || text.isBlank()) {
             return null;
@@ -326,7 +323,7 @@ public class ShipmentService {
     }
 
     private static boolean contains(String text, String word) {
-        return Pattern.compile("\\b" + Pattern.quote(word) + "\\b", Pattern.CASE_INSENSITIVE).matcher(text).find();
+        return Pattern.compile("\b" + Pattern.quote(word) + "\b", Pattern.CASE_INSENSITIVE).matcher(text).find();
     }
 
     private static String higher(String a, String b) {

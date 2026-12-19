@@ -10,6 +10,32 @@
   <p class="lead">Your cart has items from <b th:text="${#lists.size(summary.splits())}">2</b> weaver(s), so it will be placed as separate orders. Each weaver works on their own order and you can follow every one of them.</p>
   <div th:replace="~{fragments :: flash}"></div>
 
+  <section class="panel">
+    <h3>Destination &amp; currency</h3>
+    <form method="get" class="row" th:action="@{/checkout}">
+      <div>
+        <label for="previewCountry">Ship to country</label>
+        <select id="previewCountry" name="country" onchange="this.form.submit()">
+          <option th:each="c : ${countries}" th:value="${c}" th:text="${c}" th:selected="${c == country}">Bangladesh</option>
+        </select>
+      </div>
+      <div>
+        <label for="previewCurrency">Display currency</label>
+        <select id="previewCurrency" name="currency" onchange="this.form.submit()">
+          <option th:each="cur : ${currencies}" th:value="${cur}" th:text="${cur}" th:selected="${cur == currency}">BDT</option>
+        </select>
+      </div>
+      <div class="shrink"><button class="btn btn-outline btn-small">Recalculate</button></div>
+    </form>
+    <p class="muted small" th:if="${summary.international()}">
+      <span class="badge b-pre">International order</span>
+      Items from all weavers are consolidated at Bunon's Dhaka export hub into 1 international shipment (zone shipping + ৳ 450 export &amp; customs documentation).
+    </p>
+    <p class="muted small" th:unless="${summary.international()}">
+      Domestic Bangladesh delivery: weavers from the same district share one ৳ 120 parcel fee.
+    </p>
+  </section>
+
   <div class="grid-2 wide-left">
     <div>
       <section class="panel" th:each="sp : ${summary.splits()}">
@@ -19,22 +45,25 @@
           <tr><th>Item</th><th>Price</th><th>Qty</th><th>Total</th></tr>
           <tr th:each="i : ${sp.items()}">
             <td th:text="${i.title}">Item</td>
-            <td th:text="'৳ ' + ${#numbers.formatDecimal(i.unitPrice, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
+            <td th:text="${fmt.money(i.unitPrice, summary.currency())}">৳ 0.00</td>
             <td th:text="${i.quantity}">1</td>
-            <td th:text="'৳ ' + ${#numbers.formatDecimal(i.lineTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
+            <td th:text="${fmt.money(i.lineTotal, summary.currency())}">৳ 0.00</td>
           </tr>
         </table>
         <table class="kv">
-          <tr><th>Items subtotal</th><td th:text="'৳ ' + ${#numbers.formatDecimal(sp.subtotal(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
+          <tr><th>Items subtotal</th><td th:text="${fmt.money(sp.subtotal(), summary.currency())}">৳ 0.00</td></tr>
           <tr><th th:text="'Platform commission (' + ${commissionPercent} + '%)'">Platform commission</th>
-              <td th:text="'৳ ' + ${#numbers.formatDecimal(sp.commission(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
-          <tr><th>Weaver's share</th><td th:text="'৳ ' + ${#numbers.formatDecimal(sp.weaverShare(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
+            <td th:text="${fmt.money(sp.commission(), summary.currency())}">৳ 0.00</td></tr>
+          <tr><th>Weaver's share</th><td th:text="${fmt.money(sp.weaverShare(), summary.currency())}">৳ 0.00</td></tr>
           <tr><th>Shipping</th>
-              <td>
-                <span th:text="'৳ ' + ${#numbers.formatDecimal(sp.shipping(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</span>
-                <span class="badge b-stock" th:if="${sp.sharedParcel()}">Shared parcel</span>
-              </td></tr>
-          <tr><th>This order</th><td><b th:text="'৳ ' + ${#numbers.formatDecimal(sp.total(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</b></td></tr>
+            <td>
+              <span th:text="${fmt.money(sp.shipping(), summary.currency())}">৳ 0.00</span>
+              <span class="badge b-stock" th:if="${sp.sharedParcel()}"
+                    th:text="${summary.international()} ? 'Consolidated export' : 'Shared parcel'">Shared parcel</span>
+            </td></tr>
+          <tr th:if="${sp.customsFee() > 0}"><th>Export &amp; customs share</th>
+            <td th:text="${fmt.money(sp.customsFee(), summary.currency())}">৳ 0.00</td></tr>
+          <tr><th>This order</th><td><b th:text="${fmt.money(sp.total(), summary.currency())}">৳ 0.00</b></td></tr>
         </table>
       </section>
     </div>
@@ -43,18 +72,34 @@
       <section class="panel">
         <h3>Total to pay</h3>
         <table class="kv">
-          <tr><th>Items</th><td th:text="'৳ ' + ${#numbers.formatDecimal(summary.itemsTotal(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
-          <tr><th>Shipping</th><td th:text="'৳ ' + ${#numbers.formatDecimal(summary.shippingTotal(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td></tr>
+          <tr><th>Destination</th><td th:text="${summary.country()}">Bangladesh</td></tr>
+          <tr><th>Items</th><td th:text="${fmt.money(summary.itemsTotal(), summary.currency())}">৳ 0.00</td></tr>
+          <tr><th>Shipping</th><td th:text="${fmt.money(summary.shippingTotal(), summary.currency())}">৳ 0.00</td></tr>
+          <tr th:if="${summary.customsFee() > 0}"><th>Export &amp; customs</th><td th:text="${fmt.money(summary.customsFee(), summary.currency())}">৳ 450.00</td></tr>
           <tr><th>Parcels</th><td th:text="${summary.parcels()}">1</td></tr>
         </table>
-        <div class="big-price" th:text="'৳ ' + ${#numbers.formatDecimal(summary.grandTotal(), 1, 'COMMA', 2, 'POINT')}">৳ 0.00</div>
-        <p class="muted small">Weavers from the same district are sent in one parcel, so they share one shipping fee.</p>
+        <div class="big-price" th:text="${summary.formattedGrandTotal()}">৳ 0.00</div>
+        <p class="muted small" th:if="${summary.international()}">
+          Weavers are paid in BDT. Foreign currency values are indicative estimates; local import duties in the destination country may apply on arrival.
+        </p>
       </section>
 
       <section class="panel">
-        <h3>Delivery</h3>
+        <h3>Delivery details</h3>
         <form method="post" th:action="@{/checkout}">
-          <label for="address">Delivery address</label>
+          <input type="hidden" name="country" th:value="${summary.country()}">
+          <input type="hidden" name="currency" th:value="${summary.currency()}">
+          <div class="row">
+            <div>
+              <label for="city">City / District</label>
+              <input id="city" name="city" th:value="${city}" th:required="${summary.international()}" placeholder="e.g. London or Dhaka">
+            </div>
+            <div>
+              <label for="postalCode">Postal / ZIP code</label>
+              <input id="postalCode" name="postalCode" th:value="${postalCode}" th:required="${summary.international()}" placeholder="e.g. SW1A 1AA">
+            </div>
+          </div>
+          <label for="address">Street / Delivery address</label>
           <textarea id="address" name="address" rows="3" minlength="10" maxlength="500" required th:text="${address}"></textarea>
           <label for="note">Note for the weavers (optional)</label>
           <textarea id="note" name="note" rows="2" maxlength="500"></textarea>

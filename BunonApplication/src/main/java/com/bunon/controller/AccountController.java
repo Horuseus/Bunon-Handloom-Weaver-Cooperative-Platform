@@ -1,5 +1,6 @@
 package com.bunon.controller;
 
+import com.bunon.model.CountryCatalog;
 import com.bunon.model.User;
 import com.bunon.repository.UserRepository;
 import com.bunon.repository.WeaverRepository;
@@ -16,7 +17,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 
-/** "My account": change profile picture, name, username, phone, shop location and password. Works for every role. */
+/** "My account": profile picture, name, username, phone, location/currency preferences, and password. */
 @Controller
 public class AccountController {
 
@@ -37,7 +38,9 @@ public class AccountController {
     public String page(Authentication auth, Model model) {
         User user = userRepository.findByEmail(auth.getName()).orElseThrow();
         model.addAttribute("user", user);
-        model.addAttribute("weaver", weaverRepository.findByUserEmail(user.getEmail()).orElse(null));   // null for customers/admins
+        model.addAttribute("weaver", weaverRepository.findByUserEmail(user.getEmail()).orElse(null));
+        model.addAttribute("countries", CountryCatalog.countryNames());
+        model.addAttribute("currencies", CountryCatalog.currencyCodes());
         return "account";
     }
 
@@ -48,6 +51,10 @@ public class AccountController {
                               @RequestParam(required = false) String shopAddress,
                               @RequestParam(required = false) String bio,
                               @RequestParam(required = false) String deliveryAddress,
+                              @RequestParam(required = false) String country,
+                              @RequestParam(required = false) String city,
+                              @RequestParam(required = false) String postalCode,
+                              @RequestParam(required = false) String preferredCurrency,
                               @RequestParam(required = false) MultipartFile photo,
                               RedirectAttributes ra) {
         try {
@@ -55,7 +62,8 @@ public class AccountController {
             if (photo != null && !photo.isEmpty()) {
                 newPhoto = storage.save(photo);
             }
-            userService.updateProfile(auth.getName(), name, username, phone, district, shopAddress, bio, deliveryAddress, newPhoto);
+            userService.updateProfile(auth.getName(), name, username, phone, district, shopAddress, bio,
+                    deliveryAddress, country, city, postalCode, preferredCurrency, newPhoto);
             ra.addFlashAttribute("message", "Your account was updated.");
         } catch (IllegalArgumentException | IOException e) {
             ra.addFlashAttribute("error", e.getMessage());

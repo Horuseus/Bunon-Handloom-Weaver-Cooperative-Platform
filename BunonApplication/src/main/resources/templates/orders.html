@@ -12,14 +12,17 @@
 
   <p th:if="${#lists.isEmpty(orders)}" class="lead">You have not placed an order yet. <a class="link-strong" th:href="@{/shop}">Visit the shop</a>.</p>
   <table class="list" th:unless="${#lists.isEmpty(orders)}">
-    <tr><th>Order</th><th>Placed</th><th>Weavers</th><th>Total</th><th>Status</th><th></th></tr>
+    <tr><th>Order</th><th>Placed</th><th>Destination</th><th>Weavers</th><th>Total</th><th>Status</th><th></th></tr>
     <tr th:each="o : ${orders}">
       <td th:text="'#' + ${o.id}">#1</td>
       <td th:text="${#temporals.format(o.placedOn, 'dd MMM yyyy')}">date</td>
+      <td>
+        <span th:text="${o.deliveryCountry}">Bangladesh</span>
+        <span class="badge b-role" th:if="${o.international}">International</span>
+      </td>
       <td th:text="${#lists.size(o.subOrders)}">1</td>
-      <td th:text="'৳ ' + ${#numbers.formatDecimal(o.grandTotal, 1, 'COMMA', 2, 'POINT')}">৳ 0.00</td>
-      <td><span class="badge" th:text="${o.customerStatusLabel}" 
-                th:classappend="${o.customerStatusClass}">Placed</span></td>
+      <td th:text="${o.formattedGrandTotal}">৳ 0.00</td>
+      <td><span class="badge" th:text="${o.customerStatusLabel}" th:classappend="${o.customerStatusClass}">Placed</span></td>
       <td><a class="btn btn-small" th:href="@{/orders/{id}(id=${o.id})}">Track</a></td>
     </tr>
   </table>

@@ -1,12 +1,10 @@
 package com.bunon.controller;
 
-import com.bunon.model.GroupBuyRequest;
 import com.bunon.model.Material;
 import com.bunon.model.MaterialPrice;
 import com.bunon.model.Weaver;
 import com.bunon.repository.GroupBuyRequestRepository;
 import com.bunon.repository.MaterialPriceRepository;
-import com.bunon.repository.MaterialRepository;
 import com.bunon.service.CurrentWeaverService;
 import com.bunon.service.PriceTrackerService;
 import com.bunon.service.PriceTrackerService.Trend;
@@ -17,32 +15,21 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
 /** F13 - Raw Material Price Tracker (cooperative members only, see SecurityConfig). */
 @Controller
 public class PriceTrackerController {
 
-    /** One bar of the price chart. height is a percentage of the chart height. */
-    public record Bar(String label, String value, int height, boolean latest) { }
-
-    private static final int BARS = 12;
-
     private final PriceTrackerService trackerService;
-    private final MaterialRepository materialRepository;
     private final MaterialPriceRepository priceRepository;
     private final GroupBuyRequestRepository requestRepository;
     private final CurrentWeaverService currentWeaver;
 
-    public PriceTrackerController(PriceTrackerService trackerService, MaterialRepository materialRepository,
-                                  MaterialPriceRepository priceRepository, GroupBuyRequestRepository requestRepository,
-                                  CurrentWeaverService currentWeaver) {
+    public PriceTrackerController(PriceTrackerService trackerService, MaterialPriceRepository priceRepository,
+                                  GroupBuyRequestRepository requestRepository, CurrentWeaverService currentWeaver) {
         this.trackerService = trackerService;
-        this.materialRepository = materialRepository;
         this.priceRepository = priceRepository;
         this.requestRepository = requestRepository;
         this.currentWeaver = currentWeaver;
@@ -51,39 +38,31 @@ public class PriceTrackerController {
     @GetMapping("/price-tracker")
     public String page(@RequestParam(required = false) Long materialId, Model model) {
         Weaver member = currentWeaver.get();
-        List<Material> materials = materialRepository.findAllByOrderByNameAsc();
-        List<Trend> trends = trackerService.trends();
+        Map<Long, Trend> trendsByMaterial = trackerService.trendsByMaterialId();
+        List<Trend> trends = List.copyOf(trendsByMaterial.values());
+        List<Material> materials = trends.stream().map(Trend::material).toList();
 
-        Material selected = null;
-        if (materialId != null) {
-            selected = materialRepository.findById(materialId).orElse(null);
-        }
-        if (selected == null) {
-            for (Trend t : trends) {
-                if (t.latest() != null) {
-                    selected = t.material();
-                    break;
-                }
-            }
+        Trend selectedTrend = materialId != null ? trendsByMaterial.get(materialId) : null;
+        if (selectedTrend == null) {
+            selectedTrend = trends.stream().filter(t -> t.latest() != null).findFirst().orElse(null);
         }
 
-        if (selected != null) {
-            Trend trend = trackerService.trendFor(selected);
+        if (selectedTrend != null) {
+            Material selected = selectedTrend.material();
             List<MaterialPrice> history = priceRepository.findByMaterialIdOrderByRecordedOnDescIdDesc(selected.getId());
             model.addAttribute("selected", selected);
-            model.addAttribute("trend", trend);
+            model.addAttribute("trend", selectedTrend);
             model.addAttribute("history", history);
-            model.addAttribute("bars", bars(history));
-            model.addAttribute("suggest", trackerService.suggestsGroupBuy(trend));
+            model.addAttribute("bars", trackerService.buildBars(history));
+            model.addAttribute("suggest", trackerService.suggestsGroupBuy(selectedTrend));
             model.addAttribute("hasActive", trackerService.hasActiveGroupBuy(selected.getId()));
         }
 
-        model.addAttribute("selectedId", selected == null ? null : selected.getId());
+        model.addAttribute("selectedId", selectedTrend == null ? null : selectedTrend.material().getId());
         model.addAttribute("materials", materials);
         model.addAttribute("trends", trends);
         model.addAttribute("dropCount", trends.stream().filter(Trend::drop).count());
-        model.addAttribute("openGroupBuys", requestRepository.countByStatusAndDeadlineGreaterThanEqual(
-                GroupBuyRequest.OPEN, LocalDate.now()));
+        model.addAttribute("openGroupBuys", requestRepository.countOpenGroupBuys());
         model.addAttribute("categories", Material.CATEGORY_LABELS);
         model.addAttribute("today", LocalDate.now());
         model.addAttribute("myId", member.getId());
@@ -127,26 +106,5 @@ public class PriceTrackerController {
             ra.addFlashAttribute("error", e.getMessage());
             return "redirect:/price-tracker";
         }
-    }
-
-    // history is newest first; the chart shows the latest prices from left (oldest) to right (newest)
-    private List<Bar> bars(List<MaterialPrice> history) {
-        List<MaterialPrice> shown = new ArrayList<>(history.subList(0, Math.min(history.size(), BARS)));
-        Collections.reverse(shown);
-        double min = Double.MAX_VALUE;
-        double max = 0;
-        for (MaterialPrice p : shown) {
-            min = Math.min(min, p.getPricePerUnit());
-            max = Math.max(max, p.getPricePerUnit());
-        }
-        DateTimeFormatter day = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH);
-        List<Bar> bars = new ArrayList<>();
-        for (int i = 0; i < shown.size(); i++) {
-            MaterialPrice p = shown.get(i);
-            int height = max == min ? 60 : (int) Math.round(25 + (p.getPricePerUnit() - min) / (max - min) * 75);
-            bars.add(new Bar(p.getRecordedOn().format(day), String.format(Locale.ROOT, "%.0f", p.getPricePerUnit()),
-                    height, i == shown.size() - 1));
-        }
-        return bars;
     }
 }

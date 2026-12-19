@@ -12,7 +12,9 @@ import java.util.Map;
 
 /**
  * F10: splits one checkout into one SubOrder per weaver.
- * Commission is 5% of each weaver's items. Weavers in the same district share one parcel fee of 120 Taka.
+ * Commission is 5% of each weaver's items.
+ * Domestic orders share one 120 BDT parcel fee per district; international orders consolidate
+ * all weavers at the Dhaka export hub with zone-based international shipping + export handling.
  */
 @Service
 public class CheckoutService {
@@ -21,11 +23,14 @@ public class CheckoutService {
     public static final double PARCEL_FEE = 120.0;
 
     public record Split(Weaver weaver, List<CartItem> items, double subtotal, double commission,
-                        double weaverShare, double shipping, boolean sharedParcel) {
-        public double total() { return Fmt.round2(subtotal + shipping); }
+                        double weaverShare, double shipping, double customsFee, boolean sharedParcel) {
+        public double total() { return Fmt.round2(subtotal + shipping + customsFee); }
     }
 
-    public record Summary(List<Split> splits, double itemsTotal, double shippingTotal, double grandTotal, int parcels) { }
+    public record Summary(List<Split> splits, double itemsTotal, double shippingTotal, double customsFee,
+                          double grandTotal, int parcels, boolean international, String country, String currency) {
+        public String formattedGrandTotal() { return Fmt.money(grandTotal, currency); }
+    }
 
     private final CartRepository cartRepository;
     private final OrderRepository orderRepository;
@@ -49,6 +54,14 @@ public class CheckoutService {
     }
 
     public Summary preview(Cart cart) {
+        return preview(cart, CountryCatalog.DOMESTIC, "BDT");
+    }
+
+    public Summary preview(Cart cart, String country, String currency) {
+        CountryCatalog.Destination dest = CountryCatalog.ofCountry(country);
+        boolean intl = dest.isInternational();
+        String activeCurrency = (currency == null || currency.isBlank()) ? dest.defaultCurrency() : CountryCatalog.ofCurrency(currency).code();
+
         Map<Long, List<CartItem>> byWeaver = new LinkedHashMap<>();
         Map<Long, Weaver> weavers = new LinkedHashMap<>();
         for (CartItem item : cart.getItems()) {
@@ -57,21 +70,37 @@ public class CheckoutService {
             weavers.put(weaver.getId(), weaver);
         }
 
-        Map<String, List<Long>> byDistrict = new LinkedHashMap<>();
-        for (Weaver weaver : weavers.values()) {
-            String key = weaver.getDistrict() == null ? "" : weaver.getDistrict().trim().toLowerCase();
-            byDistrict.computeIfAbsent(key, k -> new ArrayList<>()).add(weaver.getId());
-        }
         Map<Long, Double> shipping = new LinkedHashMap<>();
+        Map<Long, Double> customs = new LinkedHashMap<>();
         Map<Long, Boolean> shared = new LinkedHashMap<>();
-        for (List<Long> group : byDistrict.values()) {
-            double each = Fmt.round2(PARCEL_FEE / group.size());
-            double paid = 0;
-            for (int i = 0; i < group.size(); i++) {
-                double fee = (i == group.size() - 1) ? Fmt.round2(PARCEL_FEE - paid) : each;
-                shipping.put(group.get(i), fee);
-                shared.put(group.get(i), group.size() > 1);
-                paid += fee;
+        int parcels;
+        double totalCustoms = 0.0;
+
+        if (intl && !weavers.isEmpty()) {
+            parcels = 1;
+            totalCustoms = CountryCatalog.EXPORT_CUSTOMS_FEE_BDT;
+            int weaverCount = weavers.size();
+            double totalIntlShipping = dest.baseShippingBdt()
+                    + Math.max(0, weaverCount - 1) * CountryCatalog.HUB_CONSOLIDATION_FEE_BDT;
+            List<Long> ids = new ArrayList<>(weavers.keySet());
+            splitEvenly(ids, totalIntlShipping, shipping);
+            splitEvenly(ids, totalCustoms, customs);
+            for (Long id : ids) {
+                shared.put(id, weaverCount > 1);
+            }
+        } else {
+            Map<String, List<Long>> byDistrict = new LinkedHashMap<>();
+            for (Weaver weaver : weavers.values()) {
+                String key = weaver.getDistrict() == null ? "" : weaver.getDistrict().trim().toLowerCase();
+                byDistrict.computeIfAbsent(key, k -> new ArrayList<>()).add(weaver.getId());
+            }
+            parcels = byDistrict.size();
+            for (List<Long> group : byDistrict.values()) {
+                splitEvenly(group, PARCEL_FEE, shipping);
+                for (Long id : group) {
+                    customs.put(id, 0.0);
+                    shared.put(id, group.size() > 1);
+                }
             }
         }
 
@@ -86,17 +115,26 @@ public class CheckoutService {
             subtotal = Fmt.round2(subtotal);
             double commission = Fmt.round2(subtotal * COMMISSION_RATE);
             double fee = shipping.get(entry.getKey());
+            double customsShare = customs.getOrDefault(entry.getKey(), 0.0);
             splits.add(new Split(weavers.get(entry.getKey()), entry.getValue(), subtotal, commission,
-                    Fmt.round2(subtotal - commission), fee, shared.get(entry.getKey())));
+                    Fmt.round2(subtotal - commission), fee, customsShare, shared.get(entry.getKey())));
             itemsTotal += subtotal;
             shippingTotal += fee;
         }
-        return new Summary(splits, Fmt.round2(itemsTotal), Fmt.round2(shippingTotal),
-                Fmt.round2(itemsTotal + shippingTotal), byDistrict.size());
+        return new Summary(splits, Fmt.round2(itemsTotal), Fmt.round2(shippingTotal), Fmt.round2(totalCustoms),
+                Fmt.round2(itemsTotal + shippingTotal + totalCustoms), parcels, intl, dest.name(), activeCurrency);
     }
 
     @Transactional
     public Order placeOrder(String email, String address, String note) {
+        User user = userRepository.findByEmail(email).orElseThrow();
+        return placeOrder(email, address, user.getEffectiveCountry(), user.getCity(),
+                user.getPostalCode(), user.getEffectiveCurrency(), note);
+    }
+
+    @Transactional
+    public Order placeOrder(String email, String address, String country, String city,
+                            String postalCode, String currency, String note) {
         User user = userRepository.findByEmail(email).orElseThrow();
         Cart cart = cartRepository.findByCustomerId(user.getId()).orElse(null);
         if (cart == null || cart.isEmpty()) {
@@ -109,6 +147,17 @@ public class CheckoutService {
         if (cleanAddress.length() > 500) {
             throw new IllegalArgumentException("Please keep the address under 500 characters.");
         }
+        String cleanCountry = (country == null || country.isBlank()) ? user.getEffectiveCountry() : country.trim();
+        String cleanCity = city == null ? "" : city.trim();
+        String cleanPostal = postalCode == null ? "" : postalCode.trim();
+        if (CountryCatalog.isInternational(cleanCountry)) {
+            if (cleanCity.isEmpty()) {
+                throw new IllegalArgumentException("International orders require a destination city.");
+            }
+            if (cleanPostal.isEmpty()) {
+                throw new IllegalArgumentException("International orders require a postal or ZIP code.");
+            }
+        }
         String cleanNote = note == null ? "" : note.trim();
         if (cleanNote.length() > 500) {
             throw new IllegalArgumentException("Please keep the note under 500 characters.");
@@ -118,7 +167,7 @@ public class CheckoutService {
             if (item.isCustom()) {
                 Quote quote = item.getQuote();
                 if (!Quote.ACCEPTED.equals(quote.getStatus()) || !CustomRequest.IN_CART.equals(quote.getRequest().getStatus())) {
-                    throw new IllegalArgumentException("The quote for \"" + item.getTitle() + "\" is no longer valid. Please remove it from your cart.");
+                    throw new IllegalArgumentException("The quote for " + item.getTitle() + " is no longer valid. Please remove it from your cart.");
                 }
             } else {
                 Product product = item.getProduct();
@@ -129,9 +178,10 @@ public class CheckoutService {
             }
         }
 
-        Summary summary = preview(cart);
+        Summary summary = preview(cart, cleanCountry, currency);
         Order order = new Order(user, cleanAddress, cleanNote);
-        order.setTotals(summary.itemsTotal(), summary.shippingTotal());
+        order.setInternationalDetails(summary.country(), cleanCity, cleanPostal, summary.currency());
+        order.setTotals(summary.itemsTotal(), summary.shippingTotal(), summary.customsFee());
 
         for (Split split : summary.splits()) {
             String title = split.items().get(0).getTitle();
@@ -143,6 +193,7 @@ public class CheckoutService {
             sub.setCommission(split.commission());
             sub.setWeaverShare(split.weaverShare());
             sub.setShippingFee(split.shipping());
+            sub.setCustomsFee(split.customsFee());
 
             for (CartItem item : split.items()) {
                 sub.getItems().add(new OrderItem(sub, item.getProduct(), item.getTitle(),
@@ -165,6 +216,16 @@ public class CheckoutService {
         cart.getItems().clear();
         cartRepository.save(cart);
         return order;
+    }
+
+    private void splitEvenly(List<Long> ids, double total, Map<Long, Double> out) {
+        double each = Fmt.round2(total / ids.size());
+        double paid = 0;
+        for (int i = 0; i < ids.size(); i++) {
+            double share = (i == ids.size() - 1) ? Fmt.round2(total - paid) : each;
+            out.put(ids.get(i), share);
+            paid = Fmt.round2(paid + share);
+        }
     }
 
     private void closeRequest(Quote chosen) {

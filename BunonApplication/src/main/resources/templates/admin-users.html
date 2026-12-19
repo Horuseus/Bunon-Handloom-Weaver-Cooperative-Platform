@@ -8,11 +8,15 @@
   <h1 class="page-title">All users</h1>
   <p class="lead">Administrator view. Passwords are stored scrambled and cannot be read, even here.</p>
   <table class="list">
-    <tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr>
+    <tr><th>Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Role</th></tr>
     <tr th:each="u : ${users}">
       <td th:text="${u.name}">Name</td>
       <td th:text="${u.email}">email</td>
       <td th:text="${u.phone}">phone</td>
+      <td>
+        <span th:text="${u.effectiveCountry}">Bangladesh</span>
+        <span class="badge b-pre" th:if="${u.international}">International</span>
+      </td>
       <td><span class="badge b-role" th:text="${u.role.label}">Role</span></td>
     </tr>
   </table>

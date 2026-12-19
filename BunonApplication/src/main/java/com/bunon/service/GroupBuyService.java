@@ -17,7 +17,6 @@ import java.time.LocalDate;
 public class GroupBuyService {
 
     private static final double MAX_QUANTITY = 100_000;
-    private static final double MAX_PRICE = 1_000_000;
     private static final int MAX_DAYS_AHEAD = 90;
 
     private final GroupBuyRequestRepository requestRepository;
@@ -36,7 +35,7 @@ public class GroupBuyService {
         if (!(targetQuantity > 0 && targetQuantity <= MAX_QUANTITY)) {
             throw new IllegalArgumentException("The target quantity must be more than 0 and not above 100,000.");
         }
-        if (!(groupPrice > 0 && groupPrice <= MAX_PRICE)) {
+        if (!(groupPrice > 0 && groupPrice <= PriceTrackerService.MAX_PRICE)) {
             throw new IllegalArgumentException("The group price must be more than 0 and not above 1,000,000.");
         }
         LocalDate today = LocalDate.now();
@@ -51,7 +50,7 @@ public class GroupBuyService {
         if (cleanNote.length() > 500) {
             throw new IllegalArgumentException("Please keep the note under 500 characters.");
         }
-        if (requestRepository.existsByMaterialIdAndStatusAndDeadlineGreaterThanEqual(materialId, GroupBuyRequest.OPEN, today)) {
+        if (requestRepository.hasOpenGroupBuy(materialId)) {
             throw new IllegalArgumentException("There is already an open group buy for " + material.getName() + ". Please join it instead.");
         }
         return requestRepository.save(new GroupBuyRequest(material, organizer, targetQuantity, groupPrice,

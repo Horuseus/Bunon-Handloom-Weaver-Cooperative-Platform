@@ -9,4 +9,13 @@ public interface GroupBuyRequestRepository extends JpaRepository<GroupBuyRequest
     List<GroupBuyRequest> findAllByOrderByCreatedOnDesc();
     boolean existsByMaterialIdAndStatusAndDeadlineGreaterThanEqual(Long materialId, String status, LocalDate today);
     long countByStatusAndDeadlineGreaterThanEqual(String status, LocalDate today);
+
+    default boolean hasOpenGroupBuy(Long materialId) {
+        return existsByMaterialIdAndStatusAndDeadlineGreaterThanEqual(
+                materialId, GroupBuyRequest.OPEN, LocalDate.now());
+    }
+
+    default long countOpenGroupBuys() {
+        return countByStatusAndDeadlineGreaterThanEqual(GroupBuyRequest.OPEN, LocalDate.now());
+    }
 }

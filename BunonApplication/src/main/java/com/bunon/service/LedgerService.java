@@ -21,7 +21,6 @@ public class LedgerService {
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("99999999.99");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
-    /** Fund figures shown at the top of the ledger page. */
     public record Summary(BigDecimal income, BigDecimal expenses, BigDecimal contributions, BigDecimal distributed,
                           BigDecimal fundBalance, BigDecimal openIncome, BigDecimal openExpenses,
                           BigDecimal openSurplus, int openEntries) {
@@ -32,7 +31,6 @@ public class LedgerService {
         public boolean canShare() { return openSurplus.signum() > 0; }
     }
 
-    /** One member's stake in the fund. */
     public record Stake(Weaver member, BigDecimal contributed, String percentLabel, BigDecimal received) {
         public String contributedLabel() { return Fmt.taka(contributed); }
         public String receivedLabel() { return Fmt.taka(received); }
@@ -118,10 +116,14 @@ public class LedgerService {
     }
 
     public Summary summary() {
+        return summary(entryRepository.findAll(), distributionRepository.findAll());
+    }
+
+    public Summary summary(List<LedgerEntry> entries, List<RevenueDistribution> distributions) {
         BigDecimal income = BigDecimal.ZERO, expenses = BigDecimal.ZERO, contributions = BigDecimal.ZERO;
         BigDecimal openIncome = BigDecimal.ZERO, openExpenses = BigDecimal.ZERO;
         int open = 0;
-        for (LedgerEntry e : entryRepository.findAll()) {
+        for (LedgerEntry e : entries) {
             boolean isOpen = !e.isSettled();
             if (isOpen) {
                 open++;
@@ -138,38 +140,45 @@ public class LedgerService {
                 default -> contributions = contributions.add(e.getAmount());
             }
         }
-        BigDecimal distributed = BigDecimal.ZERO;
-        for (RevenueDistribution d : distributionRepository.findAll()) {
-            distributed = distributed.add(d.getDistributedAmount());
-        }
+        BigDecimal distributed = distributions.stream()
+                .map(RevenueDistribution::getDistributedAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal balance = income.add(contributions).subtract(expenses).subtract(distributed);
         return new Summary(income, expenses, contributions, distributed, balance, openIncome, openExpenses,
                 openIncome.subtract(openExpenses), open);
     }
 
+    public Map<Long, BigDecimal> receivedByMember(List<RevenueDistribution> distributions) {
+        Map<Long, BigDecimal> totals = new HashMap<>();
+        for (RevenueDistribution d : distributions) {
+            for (DistributionShare share : d.getShares()) {
+                totals.merge(share.getMember().getId(), share.getAmount(), BigDecimal::add);
+            }
+        }
+        return totals;
+    }
+
     public List<Stake> stakes() {
-        Map<Long, BigDecimal> paidIn = contributionsByMember();
+        return stakes(members(), entryRepository.findByType(LedgerEntry.CONTRIBUTION), distributionRepository.findAll());
+    }
+
+    public List<Stake> stakes(List<Weaver> members, List<LedgerEntry> entries, List<RevenueDistribution> distributions) {
+        Map<Long, BigDecimal> paidIn = contributionsByMember(entries);
+        Map<Long, BigDecimal> received = receivedByMember(distributions);
         BigDecimal total = paidIn.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+
         List<Stake> stakes = new ArrayList<>();
-        for (Weaver member : members()) {
+        for (Weaver member : members) {
             BigDecimal contributed = paidIn.getOrDefault(member.getId(), BigDecimal.ZERO);
             String percent = total.signum() == 0 ? "-"
                     : contributed.multiply(HUNDRED).divide(total, 1, RoundingMode.HALF_UP).toPlainString() + "%";
-            stakes.add(new Stake(member, contributed, percent, receivedBy(member)));
+            stakes.add(new Stake(member, contributed, percent, received.getOrDefault(member.getId(), BigDecimal.ZERO)));
         }
         return stakes;
     }
 
     public BigDecimal receivedBy(Weaver member) {
-        BigDecimal sum = BigDecimal.ZERO;
-        for (RevenueDistribution d : distributionRepository.findAll()) {
-            for (DistributionShare share : d.getShares()) {
-                if (share.getMember().getId().equals(member.getId())) {
-                    sum = sum.add(share.getAmount());
-                }
-            }
-        }
-        return sum;
+        return receivedByMember(distributionRepository.findAll()).getOrDefault(member.getId(), BigDecimal.ZERO);
     }
 
     @Transactional
@@ -202,7 +211,7 @@ public class LedgerService {
         BigDecimal reserve = surplus.multiply(BigDecimal.valueOf(reservePercent)).divide(HUNDRED, 2, RoundingMode.HALF_UP);
         BigDecimal payout = surplus.subtract(reserve);
 
-        Map<Long, BigDecimal> paidIn = contributionsByMember();
+        Map<Long, BigDecimal> paidIn = contributionsByMember(entryRepository.findByType(LedgerEntry.CONTRIBUTION));
         List<Weaver> eligible = new ArrayList<>();
         List<BigDecimal> weights = new ArrayList<>();
         for (Weaver member : members()) {
@@ -236,7 +245,6 @@ public class LedgerService {
         return distribution;
     }
 
-    /** Splits total (in whole paisa) by weight; the shares always add up to exactly the total. */
     public static List<BigDecimal> allocate(BigDecimal total, List<BigDecimal> weights) {
         BigDecimal weightSum = weights.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal paisa = total.movePointRight(2).setScale(0, RoundingMode.UNNECESSARY);
@@ -265,10 +273,12 @@ public class LedgerService {
         return result;
     }
 
-    private Map<Long, BigDecimal> contributionsByMember() {
+    private Map<Long, BigDecimal> contributionsByMember(List<LedgerEntry> entries) {
         Map<Long, BigDecimal> paidIn = new HashMap<>();
-        for (LedgerEntry e : entryRepository.findByType(LedgerEntry.CONTRIBUTION)) {
-            paidIn.merge(e.getMember().getId(), e.getAmount(), BigDecimal::add);
+        for (LedgerEntry e : entries) {
+            if (LedgerEntry.CONTRIBUTION.equals(e.getType()) && e.getMember() != null) {
+                paidIn.merge(e.getMember().getId(), e.getAmount(), BigDecimal::add);
+            }
         }
         return paidIn;
     }
