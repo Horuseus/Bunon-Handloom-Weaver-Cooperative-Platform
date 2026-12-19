@@ -260,8 +260,11 @@ public class ShipmentService {
         Recommendation chosen = recommend(sub).options().stream()
                 .filter(r -> r.courier().getId().equals(courierId)).findFirst().orElseThrow();
         User admin = userRepository.findByEmail(adminEmail).orElseThrow();
-        return shipmentRepository.save(new Shipment(sub, courier, tracking, sent,
-                sent.plusDays(chosen.expectedDays()), chosen.risk(), chosen.reason(), admin));
+        Shipment saved = shipmentRepository.save(new Shipment(sub, courier, tracking, sent,
+            sent.plusDays(chosen.expectedDays()), chosen.risk(), chosen.reason(), admin));
+
+        sub.setShipment(saved);
+        return saved;
     }
 
     @Transactional
