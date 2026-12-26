@@ -323,7 +323,7 @@ public class ShipmentService {
     }
 
     private static boolean contains(String text, String word) {
-        return Pattern.compile("\b" + Pattern.quote(word) + "\b", Pattern.CASE_INSENSITIVE).matcher(text).find();
+        return Pattern.compile("\\b" + Pattern.quote(word) + "\\b", Pattern.CASE_INSENSITIVE).matcher(text).find();
     }
 
     private static String higher(String a, String b) {
